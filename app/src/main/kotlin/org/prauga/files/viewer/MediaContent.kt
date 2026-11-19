@@ -71,6 +71,8 @@ fun MediaContent(content: ViewerContent.Media, padding: PaddingValues) {
 private fun AudioContent(content: ViewerContent.Media, padding: PaddingValues) {
     val context = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
+    val subtitle =
+        content.path?.let { File(it).parentFile?.name } ?: stringResource(R.string.app_name)
     DisposableEffect(content.uri) {
         val future =
             MediaController.Builder(
@@ -87,7 +89,10 @@ private fun AudioContent(content: ViewerContent.Media, padding: PaddingValues) {
                         MediaItem.Builder()
                             .setUri(content.uri)
                             .setMediaMetadata(
-                                MediaMetadata.Builder().setTitle(content.name).build()
+                                MediaMetadata.Builder()
+                                    .setTitle(File(content.name).nameWithoutExtension)
+                                    .setArtist(subtitle)
+                                    .build()
                             )
                             .build()
                     )
