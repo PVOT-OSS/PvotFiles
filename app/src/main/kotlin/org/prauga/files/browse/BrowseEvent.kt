@@ -8,17 +8,27 @@ import org.prauga.files.core.model.SortOrder
 import org.prauga.files.core.model.ViewLayout
 
 sealed interface BrowseEvent {
-    data class Open(val directory: FileEntry.Directory) : BrowseEvent
+    sealed interface NavigationEvent : BrowseEvent
 
-    data object Up : BrowseEvent
+    sealed interface OptionEvent : BrowseEvent
 
-    data object Retry : BrowseEvent
+    sealed interface SelectionEvent : BrowseEvent
 
-    data class SetSortOrder(val order: SortOrder) : BrowseEvent
+    sealed interface ClipboardEvent : BrowseEvent
 
-    data class SetLayout(val layout: ViewLayout) : BrowseEvent
+    sealed interface FavouriteEvent : BrowseEvent
 
-    data class SetShowHidden(val show: Boolean) : BrowseEvent
+    data class Open(val directory: FileEntry.Directory) : NavigationEvent
+
+    data object Up : NavigationEvent
+
+    data object Retry : NavigationEvent
+
+    data class SetSortOrder(val order: SortOrder) : OptionEvent
+
+    data class SetLayout(val layout: ViewLayout) : OptionEvent
+
+    data class SetShowHidden(val show: Boolean) : OptionEvent
 
     data class CreateFolder(val name: String) : BrowseEvent
 
@@ -28,39 +38,39 @@ sealed interface BrowseEvent {
 
     data class Restore(val trashIds: List<String>) : BrowseEvent
 
-    data class ToggleSelection(val path: String) : BrowseEvent
+    data class ToggleSelection(val path: String) : SelectionEvent
 
-    data object SelectAll : BrowseEvent
+    data object SelectAll : SelectionEvent
 
-    data object ClearSelection : BrowseEvent
+    data object ClearSelection : SelectionEvent
 
-    data object CopySelection : BrowseEvent
+    data object CopySelection : SelectionEvent
 
-    data object MoveSelection : BrowseEvent
+    data object MoveSelection : SelectionEvent
 
-    data object DeleteSelection : BrowseEvent
+    data object DeleteSelection : SelectionEvent
 
     data class Compress(val paths: List<String>) : BrowseEvent
 
-    data object CompressSelection : BrowseEvent
+    data object CompressSelection : SelectionEvent
 
     data class Extract(val path: String) : BrowseEvent
 
-    data class ToggleFavouriteOf(val path: String) : BrowseEvent
+    data class ToggleFavouriteOf(val path: String) : FavouriteEvent
 
     data class MoveToSafe(val paths: List<String>) : BrowseEvent
 
-    data object MoveSelectionToSafe : BrowseEvent
+    data object MoveSelectionToSafe : SelectionEvent
 
-    data class Copy(val path: String) : BrowseEvent
+    data class Copy(val path: String) : ClipboardEvent
 
-    data class Move(val path: String) : BrowseEvent
+    data class Move(val path: String) : ClipboardEvent
 
-    data object Paste : BrowseEvent
+    data object Paste : ClipboardEvent
 
-    data object ClearClipboard : BrowseEvent
+    data object ClearClipboard : ClipboardEvent
 
-    data class GoTo(val path: String) : BrowseEvent
+    data class GoTo(val path: String) : NavigationEvent
 
-    data object ToggleFavourite : BrowseEvent
+    data object ToggleFavourite : FavouriteEvent
 }

@@ -66,18 +66,8 @@ constructor(
     private val path: StateFlow<String?> =
         savedStateHandle.getStateFlow(KEY_PATH, storage.primaryRootPath())
     private val attempt = MutableStateFlow(0)
-    private val clipboardPaths =
-        savedStateHandle.getStateFlow<List<String>>(KEY_CLIP_PATHS, emptyList())
-    private val clipboardKind = savedStateHandle.getStateFlow<String?>(KEY_CLIP_KIND, null)
     private val selection = savedStateHandle.getStateFlow<List<String>>(KEY_SELECTION, emptyList())
-    private val clipboard: StateFlow<Clipboard?> =
-        combine(clipboardPaths, clipboardKind) { paths, kind ->
-                TransferKind.entries
-                    .firstOrNull { it.name == kind }
-                    ?.takeIf { paths.isNotEmpty() }
-                    ?.let { Clipboard(paths, it) }
-            }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val clipboard = BrowseClipboard(savedStateHandle, transfers, viewModelScope)
     private val transferring = MutableStateFlow(false)
     private val reportedTransfers = mutableSetOf<String>()
     private val reportedArchives = mutableSetOf<String>()
@@ -98,8 +88,10 @@ constructor(
                     emit(current to load(current, hidden))
                 }
             }
-            .combine(options) { (current, content), options -> stateFor(current, options, content) }
-            .combine(clipboard) { state, clipboard -> state.copy(clipboard = clipboard) }
+            .combine(options) { (current, content), options ->
+                browseState(current, options, content, volumes)
+            }
+            .combine(clipboard.state) { state, clipboard -> state.copy(clipboard = clipboard) }
             .combine(transferring) { state, running -> state.copy(transferring = running) }
             .combine(favourites.favourites) { state, saved ->
                 state.copy(favourite = state.path in saved, favourites = saved.toSet())
@@ -108,7 +100,7 @@ constructor(
             .stateIn(
                 viewModelScope,
                 WhileScreenSubscribed,
-                stateFor(path.value, options.value, UiState.Loading),
+                browseState(path.value, options.value, UiState.Loading, volumes),
             )
 
     init {
@@ -153,6 +145,43 @@ constructor(
 
     fun onEvent(event: BrowseEvent) {
         when (event) {
+            is BrowseEvent.NavigationEvent -> navigate(event)
+            is BrowseEvent.OptionEvent -> changeOptions(event)
+            is BrowseEvent.SelectionEvent -> changeSelection(event)
+            is BrowseEvent.ClipboardEvent -> clipboard.onEvent(event, path.value)
+            is BrowseEvent.FavouriteEvent -> toggleFavourite(event)
+            is BrowseEvent.CreateFolder -> {
+                val parent = path.value ?: return
+                perform { operations.createFolder(parent, event.name) }
+            }
+            is BrowseEvent.Rename -> perform { operations.rename(event.path, event.newName) }
+            is BrowseEvent.Delete -> delete(listOf(event.path))
+            is BrowseEvent.Restore -> perform { trash.restoreAll(event.trashIds) }
+            is BrowseEvent.Compress -> compress(event.paths)
+            is BrowseEvent.Extract ->
+                File(event.path).parent?.let {
+                    archives.start(ArchiveOperation.Extract, listOf(event.path), it)
+                }
+            is BrowseEvent.MoveToSafe -> moveToSafe(event.paths)
+        }
+    }
+
+    private fun toggleFavourite(event: BrowseEvent.FavouriteEvent) {
+        when (event) {
+            is BrowseEvent.ToggleFavouriteOf -> {
+                val starred = event.path in state.value.favourites
+                viewModelScope.launch { favourites.setFavourite(event.path, !starred) }
+            }
+            BrowseEvent.ToggleFavourite -> {
+                val current = path.value ?: return
+                val favourite = !state.value.favourite
+                viewModelScope.launch { favourites.setFavourite(current, favourite) }
+            }
+        }
+    }
+
+    private fun navigate(event: BrowseEvent.NavigationEvent) {
+        when (event) {
             is BrowseEvent.Open -> {
                 select(emptyList())
                 savedStateHandle[KEY_PATH] = event.directory.path
@@ -168,45 +197,50 @@ constructor(
                 volumes = storage.volumes()
                 attempt.value++
             }
-            is BrowseEvent.SetSortOrder -> updateOptions { it.copy(sortOrder = event.order) }
-            is BrowseEvent.SetLayout -> updateOptions { it.copy(layout = event.layout) }
-            is BrowseEvent.SetShowHidden -> updateOptions { it.copy(showHidden = event.show) }
-            is BrowseEvent.CreateFolder -> {
-                val parent = path.value ?: return
-                perform { operations.createFolder(parent, event.name) }
+            is BrowseEvent.GoTo -> {
+                volumes = storage.volumes()
+                if (volumes.volumeOf(event.path) != null) {
+                    select(emptyList())
+                    savedStateHandle[KEY_PATH] = event.path
+                }
             }
-            is BrowseEvent.Rename -> perform { operations.rename(event.path, event.newName) }
-            is BrowseEvent.Delete -> delete(listOf(event.path))
-            is BrowseEvent.Restore -> perform { restoreAll(event.trashIds) }
+        }
+    }
+
+    private fun changeOptions(event: BrowseEvent.OptionEvent) {
+        viewModelScope.launch {
+            displayOptions.update {
+                when (event) {
+                    is BrowseEvent.SetSortOrder -> it.copy(sortOrder = event.order)
+                    is BrowseEvent.SetLayout -> it.copy(layout = event.layout)
+                    is BrowseEvent.SetShowHidden -> it.copy(showHidden = event.show)
+                }
+            }
+        }
+    }
+
+    private fun changeSelection(event: BrowseEvent.SelectionEvent) {
+        when (event) {
             is BrowseEvent.ToggleSelection ->
                 select(
                     if (event.path in selection.value) selection.value - event.path
                     else selection.value + event.path
                 )
-            BrowseEvent.SelectAll -> select(currentEntries().map { it.path })
+            BrowseEvent.SelectAll ->
+                select((state.value.content as? UiState.Success)?.data.orEmpty().map { it.path })
             BrowseEvent.ClearSelection -> select(emptyList())
             BrowseEvent.CopySelection -> {
-                setClipboard(selection.value, TransferKind.Copy)
+                clipboard.set(selection.value, TransferKind.Copy)
                 select(emptyList())
             }
             BrowseEvent.MoveSelection -> {
-                setClipboard(selection.value, TransferKind.Move)
+                clipboard.set(selection.value, TransferKind.Move)
                 select(emptyList())
             }
-            is BrowseEvent.Compress -> compress(event.paths)
             BrowseEvent.CompressSelection -> {
                 val targets = selection.value
                 select(emptyList())
                 compress(targets)
-            }
-            is BrowseEvent.Extract ->
-                File(event.path).parent?.let {
-                    archives.start(ArchiveOperation.Extract, listOf(event.path), it)
-                }
-            is BrowseEvent.MoveToSafe -> moveToSafe(event.paths)
-            is BrowseEvent.ToggleFavouriteOf -> {
-                val starred = event.path in state.value.favourites
-                viewModelScope.launch { favourites.setFavourite(event.path, !starred) }
             }
             BrowseEvent.MoveSelectionToSafe -> {
                 val targets = selection.value
@@ -218,46 +252,7 @@ constructor(
                 select(emptyList())
                 delete(targets)
             }
-            is BrowseEvent.Copy -> setClipboard(listOf(event.path), TransferKind.Copy)
-            is BrowseEvent.Move -> setClipboard(listOf(event.path), TransferKind.Move)
-            BrowseEvent.Paste -> paste()
-            BrowseEvent.ClearClipboard -> setClipboard(emptyList(), null)
-            is BrowseEvent.GoTo -> {
-                volumes = storage.volumes()
-                if (volumes.volumeOf(event.path) != null) {
-                    select(emptyList())
-                    savedStateHandle[KEY_PATH] = event.path
-                }
-            }
-            BrowseEvent.ToggleFavourite -> {
-                val current = path.value ?: return
-                val favourite = !state.value.favourite
-                viewModelScope.launch { favourites.setFavourite(current, favourite) }
-            }
         }
-    }
-
-    private fun folderName(current: String?): String? {
-        if (current == null) return null
-        val volume = volumes.volumeOf(current)
-        return when {
-            volume == null -> File(current).name
-            current != volume.path -> File(current).name
-            volume.primary -> null
-            else -> volume.label
-        }
-    }
-
-    private fun setClipboard(paths: List<String>, kind: TransferKind?) {
-        savedStateHandle[KEY_CLIP_PATHS] = paths
-        savedStateHandle[KEY_CLIP_KIND] = kind?.name
-    }
-
-    private fun paste() {
-        val destination = path.value ?: return
-        val pending = clipboard.value ?: return
-        transfers.start(pending.paths, destination, pending.kind)
-        setClipboard(emptyList(), null)
     }
 
     private fun delete(targets: List<String>) {
@@ -277,10 +272,6 @@ constructor(
             }
         }
     }
-
-    private suspend fun restoreAll(ids: List<String>): FileOperationResult =
-        ids.map { trash.restore(it) }.firstOrNull { it != FileOperationResult.Done }
-            ?: FileOperationResult.Done
 
     private fun moveToSafe(targets: List<String>) {
         if (targets.isEmpty()) return
@@ -307,9 +298,6 @@ constructor(
         savedStateHandle[KEY_SELECTION] = paths
     }
 
-    private fun currentEntries(): List<FileEntry> =
-        (state.value.content as? UiState.Success)?.data.orEmpty()
-
     private fun perform(operation: suspend () -> FileOperationResult) {
         viewModelScope.launch {
             when (val result = operation()) {
@@ -317,10 +305,6 @@ constructor(
                 else -> effectChannel.send(BrowseEffect.OperationFailed(result))
             }
         }
-    }
-
-    private fun updateOptions(transform: (DisplayOptions) -> DisplayOptions) {
-        viewModelScope.launch { displayOptions.update(transform) }
     }
 
     private suspend fun load(current: String?, includeHidden: Boolean): UiState<List<FileEntry>> =
@@ -335,26 +319,40 @@ constructor(
             }
         }
 
-    private fun stateFor(
-        current: String?,
-        options: DisplayOptions,
-        content: UiState<List<FileEntry>>,
-    ) =
-        BrowseUiState(
-            path = current,
-            folderName = folderName(current),
-            canGoUp = current != null && current != volumes.volumeOf(current)?.path,
-            options = options,
-            content =
-                if (content is UiState.Success)
-                    UiState.Success(content.data.sortedFor(options.sortOrder))
-                else content,
-        )
-
     private companion object {
         const val KEY_PATH = "path"
-        const val KEY_CLIP_PATHS = "clipboard_paths"
-        const val KEY_CLIP_KIND = "clipboard_kind"
         const val KEY_SELECTION = "selection"
     }
 }
+
+private fun browseState(
+    current: String?,
+    options: DisplayOptions,
+    content: UiState<List<FileEntry>>,
+    volumes: List<Volume>,
+) =
+    BrowseUiState(
+        path = current,
+        folderName = folderName(current, volumes),
+        canGoUp = current != null && current != volumes.volumeOf(current)?.path,
+        options = options,
+        content =
+            if (content is UiState.Success)
+                UiState.Success(content.data.sortedFor(options.sortOrder))
+            else content,
+    )
+
+private fun folderName(current: String?, volumes: List<Volume>): String? {
+    if (current == null) return null
+    val volume = volumes.volumeOf(current)
+    return when {
+        volume == null -> File(current).name
+        current != volume.path -> File(current).name
+        volume.primary -> null
+        else -> volume.label
+    }
+}
+
+private suspend fun TrashRepository.restoreAll(ids: List<String>): FileOperationResult =
+    ids.map { restore(it) }.firstOrNull { it != FileOperationResult.Done }
+        ?: FileOperationResult.Done
