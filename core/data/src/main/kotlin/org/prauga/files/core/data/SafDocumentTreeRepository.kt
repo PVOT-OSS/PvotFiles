@@ -87,16 +87,18 @@ constructor(
                 context.contentResolver.query(uri, COLUMNS, null, null, null)?.use { cursor ->
                     buildList {
                             while (cursor.moveToNext()) {
-                                val mime = cursor.getString(2).orEmpty()
+                                val mime = cursor.getString(MIME).orEmpty()
                                 add(
                                     DocumentEntry(
-                                        documentId = cursor.getString(0) ?: continue,
-                                        name = cursor.getString(1).orEmpty(),
+                                        documentId = cursor.getString(ID) ?: continue,
+                                        name = cursor.getString(NAME).orEmpty(),
                                         mimeType = mime,
                                         isDirectory = mime == Document.MIME_TYPE_DIR,
-                                        sizeBytes = if (cursor.isNull(3)) 0 else cursor.getLong(3),
+                                        sizeBytes =
+                                            if (cursor.isNull(SIZE)) 0 else cursor.getLong(SIZE),
                                         lastModifiedMillis =
-                                            if (cursor.isNull(4)) 0 else cursor.getLong(4),
+                                            if (cursor.isNull(MODIFIED)) 0
+                                            else cursor.getLong(MODIFIED),
                                     )
                                 )
                             }
@@ -133,6 +135,11 @@ constructor(
     }
 
     private companion object {
+        const val ID = 0
+        const val NAME = 1
+        const val MIME = 2
+        const val SIZE = 3
+        const val MODIFIED = 4
         val TREES = stringSetPreferencesKey("trees")
         val COLUMNS =
             arrayOf(

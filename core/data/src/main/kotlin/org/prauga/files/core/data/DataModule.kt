@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 
 @Module
 @InstallIn(SingletonComponent::class)
+@Suppress("TooManyFunctions") // One binding per repository.
 internal abstract class DataModule {
     @Binds
     abstract fun directoryRepository(repository: LocalDirectoryRepository): DirectoryRepository

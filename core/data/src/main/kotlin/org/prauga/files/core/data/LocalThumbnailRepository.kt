@@ -38,23 +38,22 @@ constructor(
     override suspend fun thumbnail(file: FileEntry.File, sizePx: Int): Bitmap? {
         val kind = kindOf(file) ?: return null
         val key = "${file.path}|${file.lastModifiedMillis}|$sizePx"
-        cache.get(key)?.let {
-            return it
-        }
-        return withContext(dispatcher) {
-            val size = Size(sizePx, sizePx)
-            try {
-                    when (kind) {
-                        Kind.Image ->
-                            ThumbnailUtils.createImageThumbnail(File(file.path), size, null)
-                        Kind.Video ->
-                            ThumbnailUtils.createVideoThumbnail(File(file.path), size, null)
-                        Kind.Apk -> apkIcon(file.path, sizePx)
-                    }
-                } catch (_: IOException) {
-                    null
-                }
-                ?.also { cache.put(key, it) }
+        return cache.get(key)
+            ?: withContext(dispatcher) {
+                render(kind, file.path, sizePx)?.also { cache.put(key, it) }
+            }
+    }
+
+    private fun render(kind: Kind, path: String, sizePx: Int): Bitmap? {
+        val size = Size(sizePx, sizePx)
+        return try {
+            when (kind) {
+                Kind.Image -> ThumbnailUtils.createImageThumbnail(File(path), size, null)
+                Kind.Video -> ThumbnailUtils.createVideoThumbnail(File(path), size, null)
+                Kind.Apk -> apkIcon(path, sizePx)
+            }
+        } catch (_: IOException) {
+            null
         }
     }
 
@@ -74,9 +73,9 @@ constructor(
 
     private fun kindOf(file: FileEntry.File): Kind? {
         val extension = file.name.substringAfterLast('.', "").lowercase()
-        if (extension == APK_EXTENSION) return Kind.Apk
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: return null
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension).orEmpty()
         return when {
+            extension == APK_EXTENSION -> Kind.Apk
             mime.startsWith("image/") -> Kind.Image
             mime.startsWith("video/") -> Kind.Video
             else -> null

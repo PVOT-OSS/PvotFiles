@@ -57,10 +57,12 @@ constructor(
                 val volume = cursor.getColumnIndexOrThrow(FileColumns.VOLUME_NAME)
                 buildList {
                     while (cursor.moveToNext()) {
-                        val root = roots[cursor.getString(volume)] ?: continue
-                        val displayName = cursor.getString(name) ?: continue
+                        val displayName = cursor.getString(name).orEmpty()
                         val folder = cursor.getString(relativePath).orEmpty()
-                        val path = MediaStorePath.resolve(root, folder, displayName) ?: continue
+                        val path =
+                            roots[cursor.getString(volume)]?.let {
+                                MediaStorePath.resolve(it, folder, displayName)
+                            } ?: continue
                         add(
                             FileEntry.File(
                                 path = path,
