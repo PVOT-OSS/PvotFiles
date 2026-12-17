@@ -61,13 +61,18 @@ import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.flow.Flow
 import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
 import org.prauga.files.common.rememberFileLauncher
 import org.prauga.files.core.model.FileEntry
 
 @Composable
-fun ViewerScreen(onClose: () -> Unit, viewModel: ViewerViewModel = hiltViewModel()) {
+fun ViewerScreen(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ViewerViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val launcher = rememberFileLauncher(snackbar)
@@ -75,77 +80,120 @@ fun ViewerScreen(onClose: () -> Unit, viewModel: ViewerViewModel = hiltViewModel
     val images = content as? ViewerContent.Images
     val pager =
         rememberPagerState(initialPage = images?.startIndex ?: 0) { images?.paths?.size ?: 0 }
-    val currentPath =
-        when (content) {
-            is ViewerContent.Images -> content.paths.getOrNull(pager.currentPage)
-            is ViewerContent.Text -> content.path
-            is ViewerContent.Pdf -> content.path
-            is ViewerContent.Media -> content.path
-            is ViewerContent.Archive -> content.path
-            null -> null
-        }
+    val currentPath = currentPath(content, pager)
+    ViewerEffects(viewModel.effects, snackbar)
+    PvotScreenScaffold(
+        modifier = modifier,
+        topBar = {
+            ViewerTopBar(
+                title =
+                    (content as? ViewerContent.Media)?.name
+                        ?: currentPath?.let { File(it).name }.orEmpty(),
+                currentPath = currentPath,
+                onClose = onClose,
+                onShare = launcher::share,
+                onOpenWith = launcher::openWith,
+            )
+        },
+        bottomBar = {},
+        snackbarHost = { PvotSnackbarHost(snackbar) },
+    ) { padding ->
+        ViewerBody(
+            state = state,
+            padding = padding,
+            pager = pager,
+            onRetry = viewModel::retry,
+            loadImage = viewModel::image,
+            renderPage = viewModel::page,
+            onExtract = viewModel::extract,
+        )
+    }
+}
+
+private fun currentPath(content: ViewerContent?, pager: PagerState): String? =
+    when (content) {
+        is ViewerContent.Images -> content.paths.getOrNull(pager.currentPage)
+        is ViewerContent.Text -> content.path
+        is ViewerContent.Pdf -> content.path
+        is ViewerContent.Media -> content.path
+        is ViewerContent.Archive -> content.path
+        null -> null
+    }
+
+@Composable
+private fun ViewerEffects(effects: Flow<ViewerEffect>, snackbar: SnackbarHostState) {
     val extracted = stringResource(R.string.viewer_extracted)
     val failed = stringResource(R.string.operation_failed)
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
             when (effect) {
                 is ViewerEffect.Extracted -> snackbar.showSnackbar(extracted.format(effect.folder))
                 ViewerEffect.Failed -> snackbar.showSnackbar(failed)
             }
         }
     }
-    PvotScreenScaffold(
-        topBar = {
-            PvotTopBar(
-                title =
-                    (content as? ViewerContent.Media)?.name
-                        ?: currentPath?.let { File(it).name }.orEmpty(),
-                onBack = onClose,
-                compact = true,
-            ) {
-                if (currentPath != null) {
-                    val file = entryOf(currentPath)
-                    PvotTopBarAction(
-                        painterResource(R.drawable.ic_share),
-                        stringResource(R.string.action_share),
-                        onClick = { launcher.share(file) },
-                    )
-                    PvotTopBarAction(
-                        painterResource(R.drawable.ic_open_with),
-                        stringResource(R.string.action_open_with),
-                        onClick = { launcher.openWith(file) },
-                    )
-                }
-            }
-        },
-        bottomBar = {},
-        snackbarHost = { PvotSnackbarHost(snackbar) },
-    ) { padding ->
-        when (val loaded = state) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
-                CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.viewer_error_title),
-                        message = stringResource(R.string.viewer_error_message),
-                        onRetry = viewModel::retry,
-                    )
-                }
-            is UiState.Success ->
-                when (val data = loaded.data) {
-                    is ViewerContent.Images -> {
-                        LaunchedEffect(data.startIndex) { pager.scrollToPage(data.startIndex) }
-                        ImagePager(data.paths, pager, padding, viewModel::image)
-                    }
-                    is ViewerContent.Text -> TextContent(data, padding)
-                    is ViewerContent.Pdf -> PdfContent(data, padding, viewModel::page)
-                    is ViewerContent.Media -> MediaContent(data, padding)
-                    is ViewerContent.Archive -> ArchiveContent(data, padding, viewModel::extract)
-                }
+}
+
+@Composable
+private fun ViewerTopBar(
+    title: String,
+    currentPath: String?,
+    onClose: () -> Unit,
+    onShare: (FileEntry.File) -> Unit,
+    onOpenWith: (FileEntry.File) -> Unit,
+) {
+    PvotTopBar(title = title, onBack = onClose, compact = true) {
+        if (currentPath != null) {
+            val file = entryOf(currentPath)
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_share),
+                stringResource(R.string.action_share),
+                onClick = { onShare(file) },
+            )
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_open_with),
+                stringResource(R.string.action_open_with),
+                onClick = { onOpenWith(file) },
+            )
         }
     }
 }
 
+@Composable
+private fun ViewerBody(
+    state: UiState<ViewerContent>,
+    padding: PaddingValues,
+    pager: PagerState,
+    onRetry: () -> Unit,
+    loadImage: suspend (String, Int) -> Bitmap?,
+    renderPage: suspend (Int, Int) -> Bitmap?,
+    onExtract: () -> Unit,
+) {
+    when (state) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.viewer_error_title),
+                    message = stringResource(R.string.viewer_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success ->
+            when (val data = state.data) {
+                is ViewerContent.Images -> {
+                    LaunchedEffect(data.startIndex) { pager.scrollToPage(data.startIndex) }
+                    ImagePager(data.paths, pager, padding, loadImage)
+                }
+                is ViewerContent.Text -> TextContent(data, padding)
+                is ViewerContent.Pdf -> PdfContent(data, padding, renderPage)
+                is ViewerContent.Media -> MediaContent(data, padding)
+                is ViewerContent.Archive -> ArchiveContent(data, padding, onExtract)
+            }
+    }
+}
+
+@Suppress("UnstableCollections") // Strong skipping compares these paths by instance.
 @Composable
 private fun ImagePager(
     paths: List<String>,
