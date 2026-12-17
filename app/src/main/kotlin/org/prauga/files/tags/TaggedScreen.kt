@@ -4,8 +4,10 @@
 package org.prauga.files.tags
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
@@ -41,6 +43,7 @@ import org.prauga.files.common.rememberFileLauncher
 import org.prauga.files.core.model.FileEntry
 import org.prauga.files.info.EntryActionsSheets
 import org.prauga.files.selection.BatchOverlay
+import org.prauga.files.selection.BatchSelection
 import org.prauga.files.selection.BatchTopBar
 import org.prauga.files.selection.rememberBatchSelection
 
@@ -50,6 +53,7 @@ fun TaggedScreen(
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: TaggedViewModel =
         hiltViewModel<TaggedViewModel, TaggedViewModel.Factory>(key = "tag:$tagName") {
             it.create(tagName)
@@ -72,22 +76,9 @@ fun TaggedScreen(
         }
     BackHandler(enabled = batch.active) { batch.clear() }
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
-            if (batch.active) {
-                BatchTopBar(batch, rememberPvotTopBarCompact(listState))
-            } else {
-                PvotTopBar(
-                    title = tagName,
-                    onBack = onBack,
-                    compact = rememberPvotTopBarCompact(listState),
-                ) {
-                    PvotTopBarAction(
-                        icon = painterResource(R.drawable.ic_delete),
-                        contentDescription = stringResource(R.string.tag_delete),
-                        onClick = { confirmDelete = true },
-                    )
-                }
-            }
+            TaggedTopBar(tagName, batch, listState, onBack, onDelete = { confirmDelete = true })
         },
         bottomBar = bottomBar,
         snackbarHost = { PvotSnackbarHost(snackbar) },
@@ -98,62 +89,118 @@ fun TaggedScreen(
                 onDismiss = { actionsPath = null },
             )
             BatchOverlay(batch)
-            PvotDialog(
+            DeleteTagDialog(
                 visible = confirmDelete,
-                onDismissRequest = { confirmDelete = false },
-                title = stringResource(R.string.tag_delete_title, tagName),
-                message = stringResource(R.string.tag_delete_message),
-                destructive = true,
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.tag_delete),
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.onEvent(TaggedEvent.DeleteTag)
-                        onBack()
-                    },
-                    style = PvotDialogActionStyle.Destructive,
-                )
-                PvotDialogAction(
-                    label = stringResource(R.string.cancel),
-                    onClick = { confirmDelete = false },
-                )
-            }
+                tagName = tagName,
+                onDismiss = { confirmDelete = false },
+                onConfirm = {
+                    confirmDelete = false
+                    viewModel.onEvent(TaggedEvent.DeleteTag)
+                    onBack()
+                },
+            )
         },
     ) { padding ->
-        when (val content = state) {
-            UiState.Loading,
-            is UiState.Error -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Success ->
-                if (content.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.tag_empty))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        items(content.data, key = FileEntry::path) { entry ->
-                            FileEntryRow(
-                                entry,
-                                onClick = {
-                                    when {
-                                        batch.active -> batch.toggle(it.path)
-                                        it is FileEntry.Directory -> onOpenFolder(it.path)
-                                        it is FileEntry.File -> launcher.open(it)
-                                    }
-                                },
-                                onLongClick = { batch.toggle(it.path) },
-                                modifier = Modifier.fillMaxWidth(),
-                                selected = entry.path in batch.selected,
-                                onMore = if (batch.active) null else ({ actionsPath = it.path }),
-                            )
-                        }
+        TaggedContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            batch = batch,
+            onOpenFolder = onOpenFolder,
+            onOpenFile = launcher::open,
+            onMore = { actionsPath = it.path },
+        )
+    }
+}
+
+@Composable
+private fun TaggedTopBar(
+    tagName: String,
+    batch: BatchSelection,
+    listState: LazyListState,
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    if (batch.active) {
+        BatchTopBar(batch, rememberPvotTopBarCompact(listState))
+    } else {
+        PvotTopBar(
+            title = tagName,
+            onBack = onBack,
+            compact = rememberPvotTopBarCompact(listState),
+        ) {
+            PvotTopBarAction(
+                icon = painterResource(R.drawable.ic_delete),
+                contentDescription = stringResource(R.string.tag_delete),
+                onClick = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeleteTagDialog(
+    visible: Boolean,
+    tagName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    PvotDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.tag_delete_title, tagName),
+        message = stringResource(R.string.tag_delete_message),
+        destructive = true,
+    ) {
+        PvotDialogAction(
+            label = stringResource(R.string.tag_delete),
+            onClick = onConfirm,
+            style = PvotDialogActionStyle.Destructive,
+        )
+        PvotDialogAction(label = stringResource(R.string.cancel), onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun TaggedContent(
+    state: UiState<List<FileEntry>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    batch: BatchSelection,
+    onOpenFolder: (String) -> Unit,
+    onOpenFile: (FileEntry.File) -> Unit,
+    onMore: (FileEntry) -> Unit,
+) {
+    when (state) {
+        UiState.Loading,
+        is UiState.Error -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Success ->
+            if (state.data.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.tag_empty)) }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    items(state.data, key = FileEntry::path) { entry ->
+                        FileEntryRow(
+                            entry,
+                            onClick = {
+                                when {
+                                    batch.active -> batch.toggle(it.path)
+                                    it is FileEntry.Directory -> onOpenFolder(it.path)
+                                    it is FileEntry.File -> onOpenFile(it)
+                                }
+                            },
+                            onLongClick = { batch.toggle(it.path) },
+                            modifier = Modifier.fillMaxWidth(),
+                            selected = entry.path in batch.selected,
+                            onMore = if (batch.active) null else onMore,
+                        )
                     }
                 }
-        }
+            }
     }
 }

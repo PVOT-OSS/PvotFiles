@@ -24,6 +24,7 @@ import org.prauga.files.common.FilesBottomSheet
 import org.prauga.files.common.TagDot
 import org.prauga.files.common.operationMessages
 
+@Suppress("UnstableCollections") // Strong skipping compares these paths by instance.
 @Composable
 fun TagPickerSheet(
     paths: List<String>,
