@@ -108,6 +108,11 @@ private fun AudioContent(content: ViewerContent.Media, padding: PaddingValues) {
             MediaController.releaseFuture(future)
         }
     }
+    AudioLayout(content.name, padding, controller)
+}
+
+@Composable
+private fun AudioLayout(name: String, padding: PaddingValues, controller: MediaController?) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -122,7 +127,7 @@ private fun AudioContent(content: ViewerContent.Media, padding: PaddingValues) {
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        File(content.name).nameWithoutExtension,
+                        File(name).nameWithoutExtension,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }

@@ -72,7 +72,6 @@ private fun ColumnScope.Details(
     onAskLocation: () -> Unit,
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val size = Formatter.formatFileSize(context, info.sizeBytes)
     Row(
         stringResource(R.string.info_kind),
@@ -115,6 +114,12 @@ private fun ColumnScope.Details(
             DateUtils.formatElapsedTime(it / DateUtils.SECOND_IN_MILLIS),
         )
     }
+    LocationRow(info, canReadLocation, onAskLocation)
+}
+
+@Composable
+private fun LocationRow(info: FileInfo, canReadLocation: Boolean, onAskLocation: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     val latitude = info.latitude
     val longitude = info.longitude
     when {
