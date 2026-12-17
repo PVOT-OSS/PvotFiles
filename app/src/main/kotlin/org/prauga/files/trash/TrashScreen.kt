@@ -6,9 +6,11 @@ package org.prauga.files.trash
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import com.prauga.pvot.designsystem.navigation.rememberPvotTopBarCompact
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import java.io.File
+import kotlinx.coroutines.flow.Flow
 import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
 import org.prauga.files.common.FilesBottomSheet
@@ -57,23 +60,14 @@ import org.prauga.files.core.model.TrashedItem
 fun TrashScreen(
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: TrashViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val onEvent = viewModel::onEvent
     BackHandler(onBack = onBack)
     val snackbar = remember { SnackbarHostState() }
-    val messages = operationMessages()
-    val restored = stringResource(R.string.trash_restored)
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                is TrashEffect.Restored -> snackbar.showSnackbar(restored.format(effect.name))
-                is TrashEffect.OperationFailed ->
-                    snackbar.showSnackbar(messages.getValue(effect.result))
-            }
-        }
-    }
+    TrashEffects(viewModel.effects, snackbar)
     val items = (state as? UiState.Success)?.data.orEmpty()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -82,21 +76,8 @@ fun TrashScreen(
     val listState = rememberLazyListState()
     var confirmEmpty by rememberSaveable { mutableStateOf(false) }
     PvotScreenScaffold(
-        topBar = {
-            PvotTopBar(
-                title = stringResource(R.string.trash_title),
-                onBack = onBack,
-                compact = rememberPvotTopBarCompact(listState),
-            ) {
-                if (items.isNotEmpty()) {
-                    PvotTopBarAction(
-                        painterResource(R.drawable.ic_delete),
-                        stringResource(R.string.trash_empty_action),
-                        onClick = { confirmEmpty = true },
-                    )
-                }
-            }
-        },
+        modifier = modifier,
+        topBar = { TrashTopBar(listState, items.isNotEmpty(), onBack) { confirmEmpty = true } },
         bottomBar = bottomBar,
         snackbarHost = { PvotSnackbarHost(snackbar) },
         overlay = {
@@ -106,90 +87,157 @@ fun TrashScreen(
                 onRestore = { onEvent(TrashEvent.Restore(it.id)) },
                 onDeleteForever = { confirmId = it.id },
             )
-            PvotDialog(
+            EmptyTrashDialog(
                 visible = confirmEmpty,
-                onDismissRequest = { confirmEmpty = false },
-                title = stringResource(R.string.trash_empty_title),
-                message =
-                    pluralStringResource(
-                        R.plurals.trash_empty_message,
-                        items.size,
-                        items.size,
-                        Formatter.formatShortFileSize(
-                            LocalContext.current,
-                            items.sumOf { it.sizeBytes },
-                        ),
-                    ),
-                destructive = true,
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.trash_empty_action),
-                    onClick = {
-                        confirmEmpty = false
-                        onEvent(TrashEvent.EmptyAll)
-                    },
-                )
-            }
-            PvotDialog(
-                visible = confirm != null,
-                onDismissRequest = { confirmId = null },
-                title =
-                    stringResource(R.string.trash_delete_forever_title, confirm?.name.orEmpty()),
-                message = stringResource(R.string.trash_delete_forever_message),
-                destructive = true,
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.trash_delete_forever),
-                    onClick = {
-                        confirm?.let { onEvent(TrashEvent.DeleteForever(it.id)) }
-                        confirmId = null
-                    },
-                    style = PvotDialogActionStyle.Destructive,
-                )
-                PvotDialogAction(
-                    label = stringResource(R.string.cancel),
-                    onClick = { confirmId = null },
-                )
-            }
+                count = items.size,
+                totalBytes = items.sumOf { it.sizeBytes },
+                onDismiss = { confirmEmpty = false },
+                onConfirm = {
+                    confirmEmpty = false
+                    onEvent(TrashEvent.EmptyAll)
+                },
+            )
+            DeleteForeverDialog(
+                item = confirm,
+                onDismiss = { confirmId = null },
+                onConfirm = {
+                    confirm?.let { onEvent(TrashEvent.DeleteForever(it.id)) }
+                    confirmId = null
+                },
+            )
         },
     ) { padding ->
-        when (val content = state) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
-                CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.trash_error_title),
-                        message = stringResource(R.string.trash_error_message),
-                        onRetry = { onEvent(TrashEvent.Retry) },
-                    )
-                }
-            is UiState.Success ->
-                if (content.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.trash_empty))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        item {
-                            Text(
-                                stringResource(R.string.trash_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier =
-                                    Modifier.fillMaxWidth().padding(horizontal = PvotSpacing.M),
-                            )
-                        }
-                        items(content.data, key = TrashedItem::id) { item ->
-                            TrashedRow(item, onClick = { selectedId = item.id })
-                        }
-                    }
-                }
+        TrashContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            onSelect = { selectedId = it.id },
+            onRetry = { onEvent(TrashEvent.Retry) },
+        )
+    }
+}
+
+@Composable
+private fun TrashEffects(effects: Flow<TrashEffect>, snackbar: SnackbarHostState) {
+    val messages = operationMessages()
+    val restored = stringResource(R.string.trash_restored)
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
+            when (effect) {
+                is TrashEffect.Restored -> snackbar.showSnackbar(restored.format(effect.name))
+                is TrashEffect.OperationFailed ->
+                    snackbar.showSnackbar(messages.getValue(effect.result))
+            }
         }
+    }
+}
+
+@Composable
+private fun TrashTopBar(
+    listState: LazyListState,
+    canEmpty: Boolean,
+    onBack: () -> Unit,
+    onEmpty: () -> Unit,
+) {
+    PvotTopBar(
+        title = stringResource(R.string.trash_title),
+        onBack = onBack,
+        compact = rememberPvotTopBarCompact(listState),
+    ) {
+        if (canEmpty) {
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_delete),
+                stringResource(R.string.trash_empty_action),
+                onClick = onEmpty,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyTrashDialog(
+    visible: Boolean,
+    count: Int,
+    totalBytes: Long,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    PvotDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.trash_empty_title),
+        message =
+            pluralStringResource(
+                R.plurals.trash_empty_message,
+                count,
+                count,
+                Formatter.formatShortFileSize(LocalContext.current, totalBytes),
+            ),
+        destructive = true,
+    ) {
+        PvotDialogAction(label = stringResource(R.string.trash_empty_action), onClick = onConfirm)
+    }
+}
+
+@Composable
+private fun DeleteForeverDialog(item: TrashedItem?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    PvotDialog(
+        visible = item != null,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.trash_delete_forever_title, item?.name.orEmpty()),
+        message = stringResource(R.string.trash_delete_forever_message),
+        destructive = true,
+    ) {
+        PvotDialogAction(
+            label = stringResource(R.string.trash_delete_forever),
+            onClick = onConfirm,
+            style = PvotDialogActionStyle.Destructive,
+        )
+        PvotDialogAction(label = stringResource(R.string.cancel), onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun TrashContent(
+    state: UiState<List<TrashedItem>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    onSelect: (TrashedItem) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.trash_error_title),
+                    message = stringResource(R.string.trash_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success ->
+            if (state.data.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.trash_empty)) }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    item {
+                        Text(
+                            stringResource(R.string.trash_note),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = PvotSpacing.M),
+                        )
+                    }
+                    items(state.data, key = TrashedItem::id) { item ->
+                        TrashedRow(item, onClick = { onSelect(item) })
+                    }
+                }
+            }
     }
 }
 
