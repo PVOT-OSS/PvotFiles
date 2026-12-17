@@ -37,82 +37,82 @@ fun FileActionsSheet(
     if (entry != null) shown = entry
     val target = shown
     FilesBottomSheet(visible = entry != null, onDismissRequest = onDismiss, title = target?.name) {
-        if (target is FileEntry.File) {
-            Action(R.string.action_open_with, R.drawable.ic_open_with) {
-                launcher.openWith(target)
-                onDismiss()
+        if (target is FileEntry.File) LaunchActions(target, launcher, onDismiss)
+        if (target != null) {
+            EntryAction(R.string.action_copy, R.drawable.ic_copy, target, onCopy, onDismiss)
+            EntryAction(R.string.action_move, R.drawable.ic_move, target, onMove, onDismiss)
+            EntryAction(
+                R.string.action_compress,
+                R.drawable.ic_archive,
+                target,
+                onCompress,
+                onDismiss,
+            )
+            if (target is FileEntry.File && target.name.endsWith(".zip", ignoreCase = true)) {
+                EntryAction(
+                    R.string.action_extract,
+                    R.drawable.ic_unarchive,
+                    target,
+                    onExtract,
+                    onDismiss,
+                )
             }
-            Action(R.string.action_share, R.drawable.ic_share) {
-                launcher.share(target)
-                onDismiss()
-            }
-        }
-        if (target != null && onCopy != null) {
-            Action(R.string.action_copy, R.drawable.ic_copy) {
-                onDismiss()
-                onCopy(target)
-            }
-        }
-        if (target != null && onMove != null) {
-            Action(R.string.action_move, R.drawable.ic_move) {
-                onDismiss()
-                onMove(target)
-            }
-        }
-        if (target != null && onCompress != null) {
-            Action(R.string.action_compress, R.drawable.ic_archive) {
-                onDismiss()
-                onCompress(target)
-            }
-        }
-        if (
-            target is FileEntry.File &&
-                onExtract != null &&
-                target.name.endsWith(".zip", ignoreCase = true)
-        ) {
-            Action(R.string.action_extract, R.drawable.ic_unarchive) {
-                onDismiss()
-                onExtract(target)
-            }
-        }
-        if (target != null && onToggleFavourite != null) {
-            Action(
+            EntryAction(
                 if (isFavourite) R.string.favourite_remove else R.string.favourite_add,
                 if (isFavourite) R.drawable.ic_star else R.drawable.ic_star_border,
-            ) {
-                onDismiss()
-                onToggleFavourite(target)
+                target,
+                onToggleFavourite,
+                onDismiss,
+            )
+            if (target is FileEntry.File) {
+                EntryAction(
+                    R.string.action_move_to_safe,
+                    R.drawable.ic_lock,
+                    target,
+                    onMoveToSafe,
+                    onDismiss,
+                )
             }
+            EntryAction(R.string.action_tags, R.drawable.ic_tag, target, onTags, onDismiss)
+            EntryAction(R.string.action_rename, R.drawable.ic_rename, target, onRename, onDismiss)
+            EntryAction(R.string.action_info, R.drawable.ic_info, target, onInfo, onDismiss)
+            EntryAction(
+                R.string.action_delete,
+                R.drawable.ic_delete,
+                target,
+                onDelete,
+                onDismiss,
+                destructive = true,
+            )
         }
-        if (target is FileEntry.File && onMoveToSafe != null) {
-            Action(R.string.action_move_to_safe, R.drawable.ic_lock) {
-                onDismiss()
-                onMoveToSafe(target)
-            }
-        }
-        if (target != null && onTags != null) {
-            Action(R.string.action_tags, R.drawable.ic_tag) {
-                onDismiss()
-                onTags(target)
-            }
-        }
-        if (target != null && onRename != null) {
-            Action(R.string.action_rename, R.drawable.ic_rename) {
-                onDismiss()
-                onRename(target)
-            }
-        }
-        if (target != null && onInfo != null) {
-            Action(R.string.action_info, R.drawable.ic_info) {
-                onDismiss()
-                onInfo(target)
-            }
-        }
-        if (target != null && onDelete != null) {
-            Action(R.string.action_delete, R.drawable.ic_delete, destructive = true) {
-                onDismiss()
-                onDelete(target)
-            }
+    }
+}
+
+@Composable
+private fun LaunchActions(target: FileEntry.File, launcher: FileLauncher, onDismiss: () -> Unit) {
+    Action(R.string.action_open_with, R.drawable.ic_open_with) {
+        launcher.openWith(target)
+        onDismiss()
+    }
+    Action(R.string.action_share, R.drawable.ic_share) {
+        launcher.share(target)
+        onDismiss()
+    }
+}
+
+@Composable
+private fun EntryAction(
+    title: Int,
+    @DrawableRes icon: Int,
+    target: FileEntry,
+    action: ((FileEntry) -> Unit)?,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+) {
+    if (action != null) {
+        Action(title, icon, destructive) {
+            onDismiss()
+            action(target)
         }
     }
 }
