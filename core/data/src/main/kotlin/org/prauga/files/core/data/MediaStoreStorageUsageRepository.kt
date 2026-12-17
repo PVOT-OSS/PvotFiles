@@ -30,7 +30,7 @@ constructor(
             try {
                 totalBytes = stats.getTotalBytes(StorageManager.UUID_DEFAULT)
                 freeBytes = stats.getFreeBytes(StorageManager.UUID_DEFAULT)
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 return@withContext null
             }
             val tally = CategoryTally()

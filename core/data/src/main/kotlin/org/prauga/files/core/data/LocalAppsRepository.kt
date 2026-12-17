@@ -65,7 +65,7 @@ constructor(
                         app.packageName,
                         packages.getPackageInfo(app.packageName, 0).firstInstallTime,
                     )
-                } catch (e: PackageManager.NameNotFoundException) {
+                } catch (_: PackageManager.NameNotFoundException) {
                     null
                 }
             }
@@ -93,7 +93,7 @@ constructor(
         withContext(dispatcher) {
             try {
                 context.packageManager.getApplicationIcon(packageName).toBitmap(sizePx, sizePx)
-            } catch (e: PackageManager.NameNotFoundException) {
+            } catch (_: PackageManager.NameNotFoundException) {
                 null
             }
         }
@@ -107,11 +107,11 @@ constructor(
                     Process.myUserHandle(),
                 )
             stats.appBytes + stats.dataBytes + stats.cacheBytes
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             0L
-        } catch (e: PackageManager.NameNotFoundException) {
+        } catch (_: PackageManager.NameNotFoundException) {
             0L
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             0L
         }
 

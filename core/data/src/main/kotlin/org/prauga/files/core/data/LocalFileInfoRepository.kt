@@ -60,7 +60,7 @@ constructor(@IoDispatcher private val dispatcher: CoroutineDispatcher) : FileInf
         val exif =
             try {
                 ExifInterface(file)
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 null
             }
         val position = exif?.latLong
@@ -78,6 +78,7 @@ constructor(@IoDispatcher private val dispatcher: CoroutineDispatcher) : FileInf
         )
     }
 
+    @Suppress("TooGenericExceptionCaught") // setDataSource throws a bare RuntimeException.
     private fun withMedia(base: FileInfo, file: File): FileInfo {
         val retriever = MediaMetadataRetriever()
         return try {
@@ -96,9 +97,7 @@ constructor(@IoDispatcher private val dispatcher: CoroutineDispatcher) : FileInf
                         .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                         ?.toIntOrNull(),
             )
-        } catch (e: IllegalArgumentException) {
-            base
-        } catch (e: RuntimeException) {
+        } catch (_: RuntimeException) {
             base
         } finally {
             retriever.release()

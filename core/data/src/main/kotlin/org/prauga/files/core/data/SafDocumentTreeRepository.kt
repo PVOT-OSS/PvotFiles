@@ -44,7 +44,7 @@ constructor(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
-            } catch (e: SecurityException) {
+            } catch (_: SecurityException) {
                 return@withContext null
             }
             val location = SavedLocation(treeUri, labelOf(treeUri) ?: uri.lastPathSegment.orEmpty())
@@ -106,9 +106,9 @@ constructor(
                                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
                         )
                 }
-            } catch (e: SecurityException) {
+            } catch (_: SecurityException) {
                 null
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
                 null
             }
         }
@@ -127,7 +127,7 @@ constructor(
             context.contentResolver
                 .query(document, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             null
         }
     }

@@ -36,10 +36,10 @@ constructor(
                         context.contentResolver.openInputStream(uri) ?: return@mapNotNull null
                     input.use { source -> target.outputStream().use { source.copyTo(it) } }
                     target.path
-                } catch (e: IOException) {
+                } catch (_: IOException) {
                     target.delete()
                     null
-                } catch (e: SecurityException) {
+                } catch (_: SecurityException) {
                     target.delete()
                     null
                 }
@@ -53,9 +53,9 @@ constructor(
             context.contentResolver
                 .query(uri.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             null
-        } catch (e: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             null
         } ?: uri.toUri().lastPathSegment
 }

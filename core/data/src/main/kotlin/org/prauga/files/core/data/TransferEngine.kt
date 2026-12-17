@@ -74,7 +74,7 @@ internal class TransferEngine(private val mediaIndex: MediaIndex) {
             }
             target.setLastModified(source.lastModified())
             true
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             target.delete()
             false
         }

@@ -55,7 +55,7 @@ constructor(
                         )
                     }
                 }
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 null
             }
         }
@@ -64,7 +64,7 @@ constructor(
         withContext(dispatcher) {
             try {
                 TextReader.read(File(path))
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 null
             }
         }
@@ -74,15 +74,15 @@ constructor(
             val descriptor =
                 try {
                     ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-                } catch (e: IOException) {
+                } catch (_: IOException) {
                     return@withContext null
                 }
             try {
                 LocalPdfPages(descriptor, PdfRenderer(descriptor), dispatcher)
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 descriptor.close()
                 null
-            } catch (e: SecurityException) {
+            } catch (_: SecurityException) {
                 descriptor.close()
                 null
             }
@@ -95,9 +95,9 @@ constructor(
                     context.contentResolver
                         .query(uri.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                } catch (e: SecurityException) {
+                } catch (_: SecurityException) {
                     null
-                } catch (e: IllegalArgumentException) {
+                } catch (_: IllegalArgumentException) {
                     null
                 }
             SafeName.of(name ?: uri.toUri().lastPathSegment)
@@ -128,10 +128,10 @@ constructor(
                     }
                 }
                 target.path
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 target.delete()
                 null
-            } catch (e: SecurityException) {
+            } catch (_: SecurityException) {
                 target.delete()
                 null
             }

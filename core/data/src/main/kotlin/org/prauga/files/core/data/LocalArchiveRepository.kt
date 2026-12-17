@@ -29,7 +29,7 @@ constructor(
                 File(parent, TransferEngine.uniqueName(parent, "$base.zip", isDirectory = false))
             try {
                 ZipArchiver.compress(sources, target)
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 target.delete()
                 return@withContext FileOperationResult.Failed
             }
@@ -60,10 +60,10 @@ constructor(
             val created =
                 try {
                     ZipArchiver.extract(archive, destination)
-                } catch (e: IOException) {
+                } catch (_: IOException) {
                     destination.deleteRecursively()
                     return@withContext FileOperationResult.Failed
-                } catch (e: IllegalArgumentException) {
+                } catch (_: IllegalArgumentException) {
                     destination.deleteRecursively()
                     return@withContext FileOperationResult.Failed
                 }
@@ -76,7 +76,7 @@ constructor(
         withContext(dispatcher) {
             try {
                 ZipArchiver.entries(File(path))
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 null
             }
         }

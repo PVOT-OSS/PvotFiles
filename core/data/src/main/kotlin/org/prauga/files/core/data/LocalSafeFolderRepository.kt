@@ -109,10 +109,10 @@ constructor(
                                 input.copyTo(it)
                             }
                         }
-                    } catch (e: IOException) {
+                    } catch (_: IOException) {
                         target.delete()
                         continue
-                    } catch (e: GeneralSecurityException) {
+                    } catch (_: GeneralSecurityException) {
                         target.delete()
                         continue
                     }
@@ -182,10 +182,10 @@ constructor(
                 target.outputStream().use { input.copyTo(it) }
             }
             true
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             target.delete()
             false
-        } catch (e: GeneralSecurityException) {
+        } catch (_: GeneralSecurityException) {
             target.delete()
             false
         }
@@ -197,9 +197,9 @@ constructor(
             cipher.decrypting(index.inputStream(), INDEX_DATA).use {
                 SafeIndexCodec.decode(it.readBytes().decodeToString())
             }
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             null
-        } catch (e: GeneralSecurityException) {
+        } catch (_: GeneralSecurityException) {
             null
         }
     }
@@ -212,10 +212,10 @@ constructor(
                 it.write(SafeIndexCodec.encode(items).encodeToByteArray())
             }
             temporary.renameTo(File(folder, INDEX_FILE))
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             temporary.delete()
             false
-        } catch (e: GeneralSecurityException) {
+        } catch (_: GeneralSecurityException) {
             temporary.delete()
             false
         }

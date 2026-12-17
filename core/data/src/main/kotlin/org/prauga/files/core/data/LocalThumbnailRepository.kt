@@ -51,7 +51,7 @@ constructor(
                             ThumbnailUtils.createVideoThumbnail(File(file.path), size, null)
                         Kind.Apk -> apkIcon(file.path, sizePx)
                     }
-                } catch (e: IOException) {
+                } catch (_: IOException) {
                     null
                 }
                 ?.also { cache.put(key, it) }

@@ -38,7 +38,7 @@ internal object DuplicateFinder {
                 }
             }
             digest.digest().joinToString("") { "%02x".format(it) }
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             null
         }
 
