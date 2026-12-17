@@ -5,8 +5,10 @@ package org.prauga.files.locations
 
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -53,6 +55,7 @@ fun TreeScreen(
     location: SavedLocation,
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: TreeViewModel =
         hiltViewModel<TreeViewModel, TreeViewModel.Factory>(key = "tree:${location.uri}") {
             it.create(location)
@@ -68,110 +71,152 @@ fun TreeScreen(
     val actions = entries.firstOrNull { it.documentId == actionsId }
     val listState = rememberLazyListState()
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
-            PvotTopBar(
+            TreeTopBar(
                 title = state.title,
+                canGoUp = state.canGoUp,
+                listState = listState,
                 onBack = { if (state.canGoUp) viewModel.onEvent(TreeEvent.Up) else onBack() },
-                compact = rememberPvotTopBarCompact(listState),
-            ) {
-                if (!state.canGoUp) {
-                    PvotTopBarAction(
-                        icon = painterResource(R.drawable.ic_delete),
-                        contentDescription = stringResource(R.string.location_remove),
-                        onClick = { confirmRemove = true },
-                    )
-                }
-            }
+                onRemove = { confirmRemove = true },
+            )
         },
         bottomBar = bottomBar,
         snackbarHost = { PvotSnackbarHost(snackbar) },
         overlay = {
-            FilesBottomSheet(
-                visible = actions != null,
-                onDismissRequest = { actionsId = null },
-                title = actions?.name,
-            ) {
-                if (actions != null) {
-                    PvotSheetItem(
-                        title = stringResource(R.string.action_share),
-                        onClick = {
-                            actionsId = null
-                            launcher.shareUri(
-                                viewModel.documentUri(actions).toUri(),
-                                actions.mimeType,
-                            )
-                        },
-                        icon = {
-                            Icon(painterResource(R.drawable.ic_share), contentDescription = null)
-                        },
-                    )
-                }
-            }
-            PvotDialog(
+            ShareSheet(
+                entry = actions,
+                onDismiss = { actionsId = null },
+                onShare = {
+                    actionsId = null
+                    launcher.shareUri(viewModel.documentUri(it).toUri(), it.mimeType)
+                },
+            )
+            RemoveLocationDialog(
                 visible = confirmRemove,
-                onDismissRequest = { confirmRemove = false },
-                title = stringResource(R.string.location_remove_title, location.label),
-                message = stringResource(R.string.location_remove_message),
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.location_remove),
-                    onClick = {
-                        confirmRemove = false
-                        viewModel.onEvent(TreeEvent.RemoveLocation)
-                        onBack()
-                    },
-                    style = PvotDialogActionStyle.Destructive,
-                )
-                PvotDialogAction(
-                    label = stringResource(R.string.cancel),
-                    onClick = { confirmRemove = false },
-                )
-            }
+                label = location.label,
+                onDismiss = { confirmRemove = false },
+                onConfirm = {
+                    confirmRemove = false
+                    viewModel.onEvent(TreeEvent.RemoveLocation)
+                    onBack()
+                },
+            )
         },
     ) { padding ->
-        when (val content = state.content) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
-                CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.location_error_title),
-                        message = stringResource(R.string.location_error_message),
-                        onRetry = { viewModel.onEvent(TreeEvent.Retry) },
-                    )
-                }
-            is UiState.Success ->
-                if (content.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.browse_empty))
-                    }
+        TreeContent(
+            content = state.content,
+            padding = padding,
+            listState = listState,
+            onRetry = { viewModel.onEvent(TreeEvent.Retry) },
+            onOpen = { entry ->
+                if (entry.isDirectory) {
+                    viewModel.onEvent(TreeEvent.Open(entry))
                 } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        items(content.data, key = DocumentEntry::documentId) { entry ->
-                            DocumentRow(
-                                entry,
-                                onClick = {
-                                    if (entry.isDirectory) {
-                                        viewModel.onEvent(TreeEvent.Open(entry))
-                                    } else {
-                                        launcher.openUri(
-                                            viewModel.documentUri(entry).toUri(),
-                                            entry.mimeType,
-                                        )
-                                    }
-                                },
-                                onLongClick = {
-                                    if (!entry.isDirectory) actionsId = entry.documentId
-                                },
-                            )
-                        }
+                    launcher.openUri(viewModel.documentUri(entry).toUri(), entry.mimeType)
+                }
+            },
+            onActions = { actionsId = it.documentId },
+        )
+    }
+}
+
+@Composable
+private fun TreeTopBar(
+    title: String,
+    canGoUp: Boolean,
+    listState: LazyListState,
+    onBack: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    PvotTopBar(title = title, onBack = onBack, compact = rememberPvotTopBarCompact(listState)) {
+        if (!canGoUp) {
+            PvotTopBarAction(
+                icon = painterResource(R.drawable.ic_delete),
+                contentDescription = stringResource(R.string.location_remove),
+                onClick = onRemove,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareSheet(
+    entry: DocumentEntry?,
+    onDismiss: () -> Unit,
+    onShare: (DocumentEntry) -> Unit,
+) {
+    FilesBottomSheet(visible = entry != null, onDismissRequest = onDismiss, title = entry?.name) {
+        if (entry != null) {
+            PvotSheetItem(
+                title = stringResource(R.string.action_share),
+                onClick = { onShare(entry) },
+                icon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoveLocationDialog(
+    visible: Boolean,
+    label: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    PvotDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.location_remove_title, label),
+        message = stringResource(R.string.location_remove_message),
+    ) {
+        PvotDialogAction(
+            label = stringResource(R.string.location_remove),
+            onClick = onConfirm,
+            style = PvotDialogActionStyle.Destructive,
+        )
+        PvotDialogAction(label = stringResource(R.string.cancel), onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun TreeContent(
+    content: UiState<List<DocumentEntry>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    onRetry: () -> Unit,
+    onOpen: (DocumentEntry) -> Unit,
+    onActions: (DocumentEntry) -> Unit,
+) {
+    when (content) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.location_error_title),
+                    message = stringResource(R.string.location_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success ->
+            if (content.data.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.browse_empty)) }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    items(content.data, key = DocumentEntry::documentId) { entry ->
+                        DocumentRow(
+                            entry,
+                            onClick = { onOpen(entry) },
+                            onLongClick = { if (!entry.isDirectory) onActions(entry) },
+                        )
                     }
                 }
-        }
+            }
     }
 }
 
