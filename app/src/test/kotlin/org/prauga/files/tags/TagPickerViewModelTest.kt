@@ -108,8 +108,9 @@ class TagPickerViewModelTest {
         private val tagged = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
         override val tags: Flow<List<Tag>> = allTags
 
-        override fun tagsOf(path: String): Flow<Set<String>> =
-            tagged.map { all -> all.filterValues { path in it }.keys }
+        override fun tagsOf(path: String): Flow<Set<String>> = tagged.map { all ->
+            all.filterValues { path in it }.keys
+        }
 
         override suspend fun createTag(tag: Tag): FileOperationResult {
             if (allTags.value.any { it.name == tag.name }) return FileOperationResult.AlreadyExists

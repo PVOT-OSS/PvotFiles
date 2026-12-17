@@ -77,12 +77,11 @@ constructor(
         measuring?.cancel()
         mutableVolumes.value = storage.volumes().filterNot { it.primary }
         if (mutableState.value !is UiState.Success) mutableState.value = UiState.Loading
-        measuring =
-            viewModelScope.launch {
-                mutableState.value =
-                    repository.measure()?.let { UiState.Success(it) } ?: UiState.Error(message = "")
-                mutableRecent.value = recentFiles.recent(RECENT_LIMIT).orEmpty()
-            }
+        measuring = viewModelScope.launch {
+            mutableState.value =
+                repository.measure()?.let { UiState.Success(it) } ?: UiState.Error(message = "")
+            mutableRecent.value = recentFiles.recent(RECENT_LIMIT).orEmpty()
+        }
     }
 
     private companion object {

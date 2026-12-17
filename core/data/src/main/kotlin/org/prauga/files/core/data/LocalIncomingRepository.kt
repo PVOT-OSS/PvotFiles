@@ -25,26 +25,25 @@ constructor(
     override suspend fun save(uris: List<String>, folder: String): Int =
         withContext(dispatcher) {
             val parent = File(folder).apply { mkdirs() }
-            val saved =
-                uris.mapNotNull { value ->
-                    val uri = value.toUri()
-                    if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@mapNotNull null
-                    val name = SafeName.of(nameOf(value))
-                    val target =
-                        File(parent, TransferEngine.uniqueName(parent, name, isDirectory = false))
-                    try {
-                        val input =
-                            context.contentResolver.openInputStream(uri) ?: return@mapNotNull null
-                        input.use { source -> target.outputStream().use { source.copyTo(it) } }
-                        target.path
-                    } catch (e: IOException) {
-                        target.delete()
-                        null
-                    } catch (e: SecurityException) {
-                        target.delete()
-                        null
-                    }
+            val saved = uris.mapNotNull { value ->
+                val uri = value.toUri()
+                if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@mapNotNull null
+                val name = SafeName.of(nameOf(value))
+                val target =
+                    File(parent, TransferEngine.uniqueName(parent, name, isDirectory = false))
+                try {
+                    val input =
+                        context.contentResolver.openInputStream(uri) ?: return@mapNotNull null
+                    input.use { source -> target.outputStream().use { source.copyTo(it) } }
+                    target.path
+                } catch (e: IOException) {
+                    target.delete()
+                    null
+                } catch (e: SecurityException) {
+                    target.delete()
+                    null
                 }
+            }
             mediaIndex.update(saved)
             saved.size
         }

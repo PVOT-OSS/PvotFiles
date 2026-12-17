@@ -25,11 +25,9 @@ class InfoViewModel @Inject constructor(private val repository: FileInfoReposito
     fun load(path: String) {
         loading?.cancel()
         mutableState.value = UiState.Loading
-        loading =
-            viewModelScope.launch {
-                mutableState.value =
-                    repository.info(path)?.let { UiState.Success(it) }
-                        ?: UiState.Error(message = "")
-            }
+        loading = viewModelScope.launch {
+            mutableState.value =
+                repository.info(path)?.let { UiState.Success(it) } ?: UiState.Error(message = "")
+        }
     }
 }

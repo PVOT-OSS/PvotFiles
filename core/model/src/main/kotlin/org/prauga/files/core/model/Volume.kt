@@ -14,5 +14,7 @@ data class Volume(
     fun contains(other: String): Boolean = other == path || other.startsWith(path + File.separator)
 }
 
-fun List<Volume>.volumeOf(path: String): Volume? =
-    filter { it.contains(path) }.maxByOrNull { it.path.length }
+fun List<Volume>.volumeOf(path: String): Volume? = filter {
+    it.contains(path)
+}
+    .maxByOrNull { it.path.length }

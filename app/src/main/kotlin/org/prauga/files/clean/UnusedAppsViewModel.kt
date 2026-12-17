@@ -32,12 +32,10 @@ class UnusedAppsViewModel @Inject constructor(private val repository: AppsReposi
             return
         }
         if (mutableState.value !is UiState.Success) mutableState.value = UiState.Loading
-        loading =
-            viewModelScope.launch {
-                mutableState.value =
-                    repository.unusedApps()?.let { UiState.Success(it) }
-                        ?: UiState.Error(message = "")
-            }
+        loading = viewModelScope.launch {
+            mutableState.value =
+                repository.unusedApps()?.let { UiState.Success(it) } ?: UiState.Error(message = "")
+        }
     }
 
     suspend fun icon(packageName: String, sizePx: Int): Bitmap? =

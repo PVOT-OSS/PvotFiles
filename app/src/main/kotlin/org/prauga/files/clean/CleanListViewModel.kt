@@ -94,20 +94,19 @@ constructor(
 
     private fun refresh() {
         loading?.cancel()
-        loading =
-            viewModelScope.launch {
-                groups.value =
-                    repository.groups(category)?.let { UiState.Success(it) }
-                        ?: UiState.Error(message = "")
-                val present =
-                    (groups.value as? UiState.Success)
-                        ?.data
-                        ?.flatten()
-                        ?.map { it.path }
-                        ?.toSet()
-                        .orEmpty()
-                select(selection.value.filter { it in present })
-            }
+        loading = viewModelScope.launch {
+            groups.value =
+                repository.groups(category)?.let { UiState.Success(it) }
+                    ?: UiState.Error(message = "")
+            val present =
+                (groups.value as? UiState.Success)
+                    ?.data
+                    ?.flatten()
+                    ?.map { it.path }
+                    ?.toSet()
+                    .orEmpty()
+            select(selection.value.filter { it in present })
+        }
     }
 
     private fun select(paths: List<String>) {

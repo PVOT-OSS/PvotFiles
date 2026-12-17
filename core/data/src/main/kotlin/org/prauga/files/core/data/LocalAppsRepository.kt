@@ -59,17 +59,16 @@ constructor(
                         it.flags and ApplicationInfo.FLAG_SYSTEM == 0 &&
                             it.packageName != context.packageName
                     }
-            val installed =
-                launchable.mapNotNull { app ->
-                    try {
-                        UnusedApps.Installed(
-                            app.packageName,
-                            packages.getPackageInfo(app.packageName, 0).firstInstallTime,
-                        )
-                    } catch (e: PackageManager.NameNotFoundException) {
-                        null
-                    }
+            val installed = launchable.mapNotNull { app ->
+                try {
+                    UnusedApps.Installed(
+                        app.packageName,
+                        packages.getPackageInfo(app.packageName, 0).firstInstallTime,
+                    )
+                } catch (e: PackageManager.NameNotFoundException) {
+                    null
                 }
+            }
             val usage = context.getSystemService(UsageStatsManager::class.java)
             val lastUsed =
                 usage.queryAndAggregateUsageStats(now - HISTORY.toMillis(), now).mapValues {

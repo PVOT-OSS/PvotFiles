@@ -262,10 +262,9 @@ constructor(
     private fun delete(targets: List<String>) {
         if (targets.isEmpty()) return
         viewModelScope.launch {
-            val trashed =
-                targets.mapNotNull { target ->
-                    trash.moveToTrash(target)?.let { it to File(target).name }
-                }
+            val trashed = targets.mapNotNull { target ->
+                trash.moveToTrash(target)?.let { it to File(target).name }
+            }
             if (trashed.isNotEmpty()) {
                 attempt.value++
                 effectChannel.send(

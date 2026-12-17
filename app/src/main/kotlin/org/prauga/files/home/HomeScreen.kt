@@ -379,7 +379,8 @@ private fun HomeContent(
                                     onLongClick = { batch.toggle(it.path) },
                                     modifier = Modifier.fillMaxWidth(),
                                     selected = file.path in batch.selected,
-                                    onMore = if (batch.active) null else ({ actionsPath = it.path }),
+                                    onMore =
+                                        if (batch.active) null else ({ actionsPath = it.path }),
                                 )
                             }
                         }

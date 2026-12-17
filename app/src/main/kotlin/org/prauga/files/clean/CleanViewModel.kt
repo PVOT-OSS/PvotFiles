@@ -37,10 +37,9 @@ constructor(private val repository: CleanRepository, private val apps: AppsRepos
     private fun refresh() {
         loading?.cancel()
         if (mutableState.value !is UiState.Success) mutableState.value = UiState.Loading
-        loading =
-            viewModelScope.launch {
-                mutableState.value =
-                    repository.summary()?.let { UiState.Success(it) } ?: UiState.Error(message = "")
-            }
+        loading = viewModelScope.launch {
+            mutableState.value =
+                repository.summary()?.let { UiState.Success(it) } ?: UiState.Error(message = "")
+        }
     }
 }
