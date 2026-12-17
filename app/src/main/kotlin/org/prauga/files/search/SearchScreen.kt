@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import org.prauga.files.common.rememberFileLauncher
 import org.prauga.files.core.model.FileEntry
 import org.prauga.files.info.EntryActionsSheets
 import org.prauga.files.selection.BatchOverlay
+import org.prauga.files.selection.BatchSelection
 import org.prauga.files.selection.BatchTopBar
 import org.prauga.files.selection.rememberBatchSelection
 
@@ -114,59 +116,78 @@ private fun SearchContent(
             BatchOverlay(batch)
         },
     ) { padding ->
-        when (val found = state.results) {
-            null ->
-                if (state.history.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.search_hint))
-                    }
-                } else {
-                    History(state.history, padding, onEvent)
-                }
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
+        SearchBody(
+            state = state,
+            padding = padding,
+            listState = listState,
+            batch = batch,
+            onEvent = onEvent,
+            onOpen = launcher::open,
+            onMore = { actionsPath = it.path },
+        )
+    }
+}
+
+@Composable
+private fun SearchBody(
+    state: SearchUiState,
+    padding: PaddingValues,
+    listState: LazyListState,
+    batch: BatchSelection,
+    onEvent: (SearchEvent) -> Unit,
+    onOpen: (FileEntry.File) -> Unit,
+    onMore: (FileEntry) -> Unit,
+) {
+    when (val found = state.results) {
+        null ->
+            if (state.history.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.search_hint)) }
+            } else {
+                History(state.history, padding, onEvent)
+            }
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.search_error_title),
+                    message = stringResource(R.string.search_error_message),
+                    onRetry = { onEvent(SearchEvent.Retry) },
+                )
+            }
+        is UiState.Success ->
+            if (found.data.isEmpty()) {
                 CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.search_error_title),
-                        message = stringResource(R.string.search_error_message),
-                        onRetry = { onEvent(SearchEvent.Retry) },
-                    )
+                    PvotEmptyContent(stringResource(R.string.search_no_results))
                 }
-            is UiState.Success ->
-                if (found.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.search_no_results))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(
-                                top = padding.calculateTopPadding(),
-                                bottom = LocalPvotNavBarSizes.current.barHeight + SearchFieldHeight,
-                            ),
-                    ) {
-                        items(found.data, key = FileEntry.File::path) { file ->
-                            FileEntryRow(
-                                file,
-                                onClick = {
-                                    if (batch.active) {
-                                        batch.toggle(file.path)
-                                    } else {
-                                        onEvent(SearchEvent.ResultOpened)
-                                        launcher.open(file)
-                                    }
-                                },
-                                onLongClick = { batch.toggle(it.path) },
-                                modifier = Modifier.fillMaxWidth(),
-                                selected = file.path in batch.selected,
-                                onMore = if (batch.active) null else ({ actionsPath = it.path }),
-                            )
-                        }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(
+                            top = padding.calculateTopPadding(),
+                            bottom = LocalPvotNavBarSizes.current.barHeight + SearchFieldHeight,
+                        ),
+                ) {
+                    items(found.data, key = FileEntry.File::path) { file ->
+                        FileEntryRow(
+                            file,
+                            onClick = {
+                                if (batch.active) {
+                                    batch.toggle(file.path)
+                                } else {
+                                    onEvent(SearchEvent.ResultOpened)
+                                    onOpen(file)
+                                }
+                            },
+                            onLongClick = { batch.toggle(it.path) },
+                            modifier = Modifier.fillMaxWidth(),
+                            selected = file.path in batch.selected,
+                            onMore = if (batch.active) null else onMore,
+                        )
                     }
                 }
-        }
+            }
     }
 }
 
@@ -196,6 +217,7 @@ private fun SearchField(query: String, onEvent: (SearchEvent) -> Unit) {
     )
 }
 
+@Suppress("UnstableCollections") // Strong skipping compares this history by instance.
 @Composable
 private fun History(queries: List<String>, padding: PaddingValues, onEvent: (SearchEvent) -> Unit) {
     PvotScreen(

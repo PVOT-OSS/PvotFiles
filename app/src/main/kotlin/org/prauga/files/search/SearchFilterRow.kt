@@ -44,39 +44,21 @@ private enum class FilterSheet {
 }
 
 @Composable
-fun SearchFilterRow(filters: SearchFilters, onEvent: (SearchEvent) -> Unit) {
+fun SearchFilterRow(
+    filters: SearchFilters,
+    onEvent: (SearchEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var open by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
     Row(
-        Modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = PvotSpacing.L),
         horizontalArrangement = Arrangement.spacedBy(PvotSpacing.S),
     ) {
         filters.folder?.let { folder ->
-            FilterChip(
-                selected = true,
-                onClick = { onEvent(SearchEvent.FolderChanged(null)) },
-                label = {
-                    Text(
-                        stringResource(
-                            R.string.search_in_folder,
-                            File(folder).name.ifEmpty { folder },
-                        )
-                    )
-                },
-                trailingIcon = {
-                    Icon(
-                        painterResource(R.drawable.ic_clear),
-                        contentDescription = stringResource(R.string.search_clear_folder),
-                    )
-                },
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-            )
+            FolderChip(folder) { onEvent(SearchEvent.FolderChanged(null)) }
         }
         Chip(
             filters.category?.let { stringResource(it.labelRes) }
@@ -98,35 +80,66 @@ fun SearchFilterRow(filters: SearchFilters, onEvent: (SearchEvent) -> Unit) {
         onDismissRequest = dismiss,
         title = open?.let { stringResource(it.titleRes) },
     ) {
-        when (open) {
-            FilterSheet.Type -> {
-                Option(stringResource(R.string.search_filter_any), filters.category == null) {
-                    dismiss()
-                    onEvent(SearchEvent.CategoryChanged(null))
-                }
-                FileCategory.entries.forEach { category ->
-                    Option(stringResource(category.labelRes), filters.category == category) {
-                        dismiss()
-                        onEvent(SearchEvent.CategoryChanged(category))
-                    }
+        FilterOptions(open, filters) { event ->
+            dismiss()
+            onEvent(event)
+        }
+    }
+}
+
+@Composable
+private fun FolderChip(folder: String, onClear: () -> Unit) {
+    FilterChip(
+        selected = true,
+        onClick = onClear,
+        label = {
+            Text(stringResource(R.string.search_in_folder, File(folder).name.ifEmpty { folder }))
+        },
+        trailingIcon = {
+            Icon(
+                painterResource(R.drawable.ic_clear),
+                contentDescription = stringResource(R.string.search_clear_folder),
+            )
+        },
+        colors =
+            FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+    )
+}
+
+@Composable
+private fun FilterOptions(
+    open: FilterSheet?,
+    filters: SearchFilters,
+    onSelect: (SearchEvent) -> Unit,
+) {
+    when (open) {
+        FilterSheet.Type -> {
+            Option(stringResource(R.string.search_filter_any), filters.category == null) {
+                onSelect(SearchEvent.CategoryChanged(null))
+            }
+            FileCategory.entries.forEach { category ->
+                Option(stringResource(category.labelRes), filters.category == category) {
+                    onSelect(SearchEvent.CategoryChanged(category))
                 }
             }
-            FilterSheet.Modified ->
-                ModifiedWithin.entries.forEach { modified ->
-                    Option(stringResource(modified.labelRes), filters.modified == modified) {
-                        dismiss()
-                        onEvent(SearchEvent.ModifiedChanged(modified))
-                    }
-                }
-            FilterSheet.Size ->
-                SizeRange.entries.forEach { size ->
-                    Option(stringResource(size.labelRes), filters.size == size) {
-                        dismiss()
-                        onEvent(SearchEvent.SizeChanged(size))
-                    }
-                }
-            null -> Unit
         }
+        FilterSheet.Modified ->
+            ModifiedWithin.entries.forEach { modified ->
+                Option(stringResource(modified.labelRes), filters.modified == modified) {
+                    onSelect(SearchEvent.ModifiedChanged(modified))
+                }
+            }
+        FilterSheet.Size ->
+            SizeRange.entries.forEach { size ->
+                Option(stringResource(size.labelRes), filters.size == size) {
+                    onSelect(SearchEvent.SizeChanged(size))
+                }
+            }
+        null -> Unit
     }
 }
 
