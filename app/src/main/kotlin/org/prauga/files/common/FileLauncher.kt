@@ -99,12 +99,12 @@ class FileLauncher(
     private fun tell(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
     }
-
-    private fun mimeTypeOf(file: FileEntry.File): String =
-        MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(file.name.substringAfterLast('.', "").lowercase())
-            ?: "application/octet-stream"
 }
+
+private fun mimeTypeOf(file: FileEntry.File): String =
+    MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(file.name.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"
 
 @Composable
 fun rememberFileLauncher(snackbar: SnackbarHostState): FileLauncher {
