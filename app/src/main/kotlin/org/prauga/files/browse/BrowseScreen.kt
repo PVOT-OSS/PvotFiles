@@ -3,12 +3,7 @@
 
 package org.prauga.files.browse
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,9 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,38 +31,26 @@ import com.prauga.pvot.coreui.PvotEmptyContent
 import com.prauga.pvot.coreui.PvotErrorContent
 import com.prauga.pvot.coreui.PvotLoadingContent
 import com.prauga.pvot.coreui.UiState
-import com.prauga.pvot.designsystem.components.PvotDialog
-import com.prauga.pvot.designsystem.components.PvotDialogAction
 import com.prauga.pvot.designsystem.components.PvotScreen
 import com.prauga.pvot.designsystem.components.PvotScreenDefaults
 import com.prauga.pvot.designsystem.components.PvotScreenScaffold
 import com.prauga.pvot.designsystem.components.PvotSnackbarHost
-import com.prauga.pvot.designsystem.navigation.PvotTopBar
-import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import com.prauga.pvot.designsystem.navigation.rememberPvotTopBarCompact
 import com.prauga.pvot.designsystem.theme.PvotSpacing
-import java.io.File
 import kotlinx.coroutines.flow.Flow
 import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
-import org.prauga.files.common.FileActionsSheet
 import org.prauga.files.common.FileEntryRow
 import org.prauga.files.common.FileEntryTile
-import org.prauga.files.common.NameDialog
-import org.prauga.files.common.operationMessages
 import org.prauga.files.common.rememberFileLauncher
 import org.prauga.files.common.rememberGridTopBarCompact
-import org.prauga.files.common.transferMessages
 import org.prauga.files.core.model.FileEntry
 import org.prauga.files.core.model.ViewLayout
-import org.prauga.files.info.InfoSheet
-import org.prauga.files.selection.SelectionTopBar
-import org.prauga.files.tags.TagPickerSheet
-import org.prauga.files.transfer.ArchiveOperation
 
 @Composable
 fun BrowseScreen(
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     openPath: String? = null,
     onConsumeOpenPath: () -> Unit = {},
     onSearchIn: (String) -> Unit = {},
@@ -88,7 +67,7 @@ fun BrowseScreen(
             onConsumeOpenPath()
         }
     }
-    BrowseContent(state, viewModel.effects, viewModel::onEvent, bottomBar, onSearchIn)
+    BrowseContent(state, viewModel.effects, viewModel::onEvent, bottomBar, onSearchIn, modifier)
 }
 
 @Composable
@@ -98,322 +77,154 @@ private fun BrowseContent(
     onEvent: (BrowseEvent) -> Unit,
     bottomBar: @Composable () -> Unit,
     onSearchIn: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var optionsVisible by rememberSaveable { mutableStateOf(false) }
     val listState = rememberSaveable(state.path, saver = LazyListState.Saver) { LazyListState() }
     val gridState = rememberSaveable(state.path, saver = LazyGridState.Saver) { LazyGridState() }
-    val listCompact = rememberPvotTopBarCompact(listState)
-    val gridCompact = rememberGridTopBarCompact(gridState)
-    val compact =
-        when (state.options.layout) {
-            ViewLayout.List -> listCompact
-            ViewLayout.Grid -> gridCompact
-        }
+    val compact = rememberCompact(state.options.layout, listState, gridState)
     val snackbar = remember { SnackbarHostState() }
     val launcher = rememberFileLauncher(snackbar)
     var newFolderVisible by rememberSaveable { mutableStateOf(false) }
-    val messages = operationMessages()
-    val trashedMessage = stringResource(R.string.moved_to_trash)
-    val undo = stringResource(R.string.undo)
-    val transferMessages = transferMessages()
-    val resources = LocalResources.current
-    val movedToSafe = stringResource(R.string.safe_moved_in)
-    val compressedMessage = stringResource(R.string.archive_compressed)
-    val extractedMessage = stringResource(R.string.archive_extracted)
-    val failedMessage = stringResource(R.string.operation_failed)
-    val safeNeedsSetup = stringResource(R.string.safe_needs_setup)
-    val context = LocalContext.current
-    val requestNotifications =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            onEvent(BrowseEvent.Paste)
-        }
-    var askedNotifications by rememberSaveable { mutableStateOf(false) }
-    val paste = {
-        val ask =
-            !askedNotifications &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        if (ask) {
-            askedNotifications = true
-            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            onEvent(BrowseEvent.Paste)
-        }
-    }
-    LaunchedEffect(effects) {
-        effects.collect { effect ->
-            when (effect) {
-                is BrowseEffect.OperationFailed ->
-                    snackbar.showSnackbar(messages.getValue(effect.result))
-                is BrowseEffect.TransferFinished ->
-                    snackbar.showSnackbar(transferMessages.getValue(effect.kind to effect.outcome))
-                BrowseEffect.MovedToSafe -> snackbar.showSnackbar(movedToSafe)
-                is BrowseEffect.ArchiveFinished ->
-                    snackbar.showSnackbar(
-                        when {
-                            !effect.succeeded -> failedMessage
-                            effect.operation == ArchiveOperation.Compress -> compressedMessage
-                            else -> extractedMessage
-                        }
-                    )
-                BrowseEffect.SafeFolderNeedsSetup -> snackbar.showSnackbar(safeNeedsSetup)
-                is BrowseEffect.Trashed -> {
-                    val message =
-                        if (effect.names.size == 1) {
-                            trashedMessage.format(effect.names.first())
-                        } else {
-                            resources.getQuantityString(
-                                R.plurals.moved_to_trash_count,
-                                effect.names.size,
-                                effect.names.size,
-                            )
-                        }
-                    val result = snackbar.showSnackbar(message, actionLabel = undo)
-                    if (result == SnackbarResult.ActionPerformed) {
-                        onEvent(BrowseEvent.Restore(effect.trashIds))
-                    }
-                }
-            }
-        }
-    }
-    val entries = (state.content as? UiState.Success)?.data.orEmpty()
+    val paste = rememberPasteAction(onEvent)
+    BrowseEffects(effects, snackbar, onEvent)
     var actionsPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var renamePath by rememberSaveable { mutableStateOf<String?>(null) }
-    var tagsPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var infoPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingRename by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    val actionsEntry = entries.firstOrNull { it.path == actionsPath }
-    val renameEntry = entries.firstOrNull { it.path == renamePath }
-    val selecting = state.selection.isNotEmpty()
     var selectionSheet by rememberSaveable { mutableStateOf(false) }
-    var tagSelection by rememberSaveable { mutableStateOf(false) }
+    PvotScreenScaffold(
+        modifier = modifier,
+        topBar = {
+            BrowseTopBar(
+                state = state,
+                compact = compact,
+                onEvent = onEvent,
+                onSearchIn = onSearchIn,
+                onShare = launcher::shareAll,
+                onSelectionMore = { selectionSheet = true },
+                onNewFolder = { newFolderVisible = true },
+                onOptions = { optionsVisible = true },
+            )
+        },
+        bottomBar = bottomBar,
+        snackbarHost = { PvotSnackbarHost(snackbar) },
+        floatingAction = { ClipboardBar(state, onPaste = paste, onEvent = onEvent) },
+        overlay = {
+            BrowseSheets(
+                state = state,
+                launcher = launcher,
+                snackbar = snackbar,
+                actionsPath = actionsPath,
+                optionsVisible = optionsVisible,
+                newFolderVisible = newFolderVisible,
+                selectionVisible = selectionSheet,
+                onEvent = onEvent,
+                onDismissActions = { actionsPath = null },
+                onDismissOptions = { optionsVisible = false },
+                onDismissNewFolder = { newFolderVisible = false },
+                onDismissSelection = { selectionSheet = false },
+            )
+        },
+    ) { padding ->
+        BrowseBody(
+            state = state,
+            padding = padding,
+            listState = listState,
+            gridState = gridState,
+            onEvent = onEvent,
+            onOpenFile = launcher::open,
+            onMore = { actionsPath = it.path },
+        )
+    }
+}
+
+@Composable
+private fun rememberCompact(
+    layout: ViewLayout,
+    listState: LazyListState,
+    gridState: LazyGridState,
+): Boolean {
+    val listCompact = rememberPvotTopBarCompact(listState)
+    val gridCompact = rememberGridTopBarCompact(gridState)
+    return when (layout) {
+        ViewLayout.List -> listCompact
+        ViewLayout.Grid -> gridCompact
+    }
+}
+
+@Composable
+private fun ClipboardBar(
+    state: BrowseUiState,
+    onPaste: () -> Unit,
+    onEvent: (BrowseEvent) -> Unit,
+) {
+    state.clipboard?.let { clipboard ->
+        PasteBar(
+            clipboard = clipboard,
+            canPaste = state.path != null,
+            onPaste = onPaste,
+            onCancel = { onEvent(BrowseEvent.ClearClipboard) },
+        )
+    }
+}
+
+@Composable
+private fun BrowseBody(
+    state: BrowseUiState,
+    padding: PaddingValues,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    onEvent: (BrowseEvent) -> Unit,
+    onOpenFile: (FileEntry.File) -> Unit,
+    onMore: (FileEntry) -> Unit,
+) {
+    val selecting = state.selection.isNotEmpty()
     val onLongClick: (FileEntry) -> Unit = { onEvent(BrowseEvent.ToggleSelection(it.path)) }
-    val onMore: (FileEntry) -> Unit = { actionsPath = it.path }
     val onClick: (FileEntry) -> Unit = { entry ->
         when {
             selecting -> onEvent(BrowseEvent.ToggleSelection(entry.path))
             entry is FileEntry.Directory -> onEvent(BrowseEvent.Open(entry))
-            entry is FileEntry.File -> launcher.open(entry)
+            entry is FileEntry.File -> onOpenFile(entry)
         }
     }
-    PvotScreenScaffold(
-        topBar = {
-            if (selecting) {
-                SelectionTopBar(
-                    count = state.selection.size,
-                    compact = compact,
-                    onClear = { onEvent(BrowseEvent.ClearSelection) },
-                    onSelectAll = { onEvent(BrowseEvent.SelectAll) },
-                    onShare = {
-                        launcher.shareAll(
-                            entries.filterIsInstance<FileEntry.File>().filter {
-                                it.path in state.selection
-                            }
-                        )
-                    },
-                    onDelete = { onEvent(BrowseEvent.DeleteSelection) },
-                    onMore = { selectionSheet = true },
+    when (val content = state.content) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.browse_error_title),
+                    message = stringResource(R.string.browse_error_message),
+                    onRetry = { onEvent(BrowseEvent.Retry) },
                 )
+            }
+        is UiState.Success ->
+            if (content.data.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.browse_empty)) }
             } else {
-                PvotTopBar(
-                    title = state.folderName ?: stringResource(R.string.browse_root_title),
-                    onBack = if (state.canGoUp) ({ onEvent(BrowseEvent.Up) }) else null,
-                    compact = compact,
-                ) {
-                    if (state.path != null) {
-                        PvotTopBarAction(
-                            icon =
-                                painterResource(
-                                    if (state.favourite) R.drawable.ic_star
-                                    else R.drawable.ic_star_border
-                                ),
-                            contentDescription =
-                                stringResource(
-                                    if (state.favourite) R.string.favourite_remove
-                                    else R.string.favourite_add
-                                ),
-                            onClick = { onEvent(BrowseEvent.ToggleFavourite) },
+                when (state.options.layout) {
+                    ViewLayout.List ->
+                        EntryList(
+                            content.data,
+                            listState,
+                            padding,
+                            state.selection,
+                            onClick,
+                            onLongClick,
+                            onMore,
                         )
-                        PvotTopBarAction(
-                            icon = painterResource(R.drawable.ic_search),
-                            contentDescription = stringResource(R.string.search_this_folder),
-                            onClick = { state.path?.let(onSearchIn) },
+                    ViewLayout.Grid ->
+                        EntryGrid(
+                            content.data,
+                            gridState,
+                            padding,
+                            state.selection,
+                            onClick,
+                            onLongClick,
                         )
-                        PvotTopBarAction(
-                            icon = painterResource(R.drawable.ic_new_folder),
-                            contentDescription = stringResource(R.string.new_folder),
-                            onClick = { newFolderVisible = true },
-                        )
-                    }
-                    PvotTopBarAction(
-                        icon = painterResource(R.drawable.ic_sort),
-                        contentDescription = stringResource(R.string.options_title),
-                        onClick = { optionsVisible = true },
-                    )
                 }
             }
-        },
-        bottomBar = bottomBar,
-        snackbarHost = { PvotSnackbarHost(snackbar) },
-        floatingAction = {
-            state.clipboard?.let { clipboard ->
-                PasteBar(
-                    clipboard = clipboard,
-                    canPaste = state.path != null,
-                    onPaste = paste,
-                    onCancel = { onEvent(BrowseEvent.ClearClipboard) },
-                )
-            }
-        },
-        overlay = {
-            ViewOptionsSheet(
-                visible = optionsVisible,
-                options = state.options,
-                onDismiss = { optionsVisible = false },
-                onEvent = onEvent,
-            )
-            FileActionsSheet(
-                actionsEntry,
-                launcher,
-                onDismiss = { actionsPath = null },
-                onRename = { renamePath = it.path },
-                onDelete = { onEvent(BrowseEvent.Delete(it.path)) },
-                onCopy = { onEvent(BrowseEvent.Copy(it.path)) },
-                onMove = { onEvent(BrowseEvent.Move(it.path)) },
-                onTags = { tagsPath = it.path },
-                onInfo = { infoPath = it.path },
-                onCompress = { onEvent(BrowseEvent.Compress(listOf(it.path))) },
-                onExtract = { onEvent(BrowseEvent.Extract(it.path)) },
-                onMoveToSafe = { onEvent(BrowseEvent.MoveToSafe(listOf(it.path))) },
-                isFavourite = actionsEntry?.path in state.favourites,
-                onToggleFavourite = { onEvent(BrowseEvent.ToggleFavouriteOf(it.path)) },
-            )
-            InfoSheet(path = infoPath, onDismiss = { infoPath = null })
-            TagPickerSheet(
-                paths =
-                    when {
-                        tagSelection -> state.selection.toList()
-                        else -> listOfNotNull(tagsPath)
-                    },
-                title = if (tagSelection) null else tagsPath?.let { File(it).name },
-                snackbar = snackbar,
-                onDismiss = {
-                    tagsPath = null
-                    tagSelection = false
-                },
-            )
-            SelectionActionsSheet(
-                visible = selectionSheet,
-                count = state.selection.size,
-                onDismiss = { selectionSheet = false },
-                onCopy = { onEvent(BrowseEvent.CopySelection) },
-                onMove = { onEvent(BrowseEvent.MoveSelection) },
-                onTags = { tagSelection = true },
-                onCompress = { onEvent(BrowseEvent.CompressSelection) },
-                onMoveToSafe = { onEvent(BrowseEvent.MoveSelectionToSafe) },
-                onInfo =
-                    state.selection.singleOrNull()?.let { only ->
-                        {
-                            onEvent(BrowseEvent.ClearSelection)
-                            infoPath = only
-                        }
-                    },
-            )
-            NameDialog(
-                visible = renameEntry != null,
-                title = stringResource(R.string.rename_title),
-                confirmLabel = stringResource(R.string.action_rename),
-                initialName = renameEntry?.name.orEmpty(),
-                onConfirm = { name ->
-                    renameEntry?.let { entry ->
-                        if (
-                            entry is FileEntry.File && extensionOf(entry.name) != extensionOf(name)
-                        ) {
-                            pendingRename = listOf(entry.path, name)
-                        } else {
-                            onEvent(BrowseEvent.Rename(entry.path, name))
-                        }
-                    }
-                    renamePath = null
-                },
-                onDismiss = { renamePath = null },
-            )
-            val pending = pendingRename
-            PvotDialog(
-                visible = pending != null,
-                onDismissRequest = { pendingRename = null },
-                title = stringResource(R.string.rename_extension_title),
-                message =
-                    stringResource(
-                        R.string.rename_extension_message,
-                        pending?.let { extensionOf(File(it[0]).name) }.orEmpty().ifEmpty { "—" },
-                        pending?.let { extensionOf(it[1]) }.orEmpty().ifEmpty { "—" },
-                    ),
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.action_rename),
-                    onClick = {
-                        pending?.let { onEvent(BrowseEvent.Rename(it[0], it[1])) }
-                        pendingRename = null
-                    },
-                )
-            }
-            NameDialog(
-                visible = newFolderVisible,
-                title = stringResource(R.string.new_folder),
-                confirmLabel = stringResource(R.string.create),
-                initialName = "",
-                onConfirm = {
-                    newFolderVisible = false
-                    onEvent(BrowseEvent.CreateFolder(it))
-                },
-                onDismiss = { newFolderVisible = false },
-            )
-        },
-    ) { padding ->
-        when (val content = state.content) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
-                CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.browse_error_title),
-                        message = stringResource(R.string.browse_error_message),
-                        onRetry = { onEvent(BrowseEvent.Retry) },
-                    )
-                }
-            is UiState.Success ->
-                if (content.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.browse_empty))
-                    }
-                } else {
-                    when (state.options.layout) {
-                        ViewLayout.List ->
-                            EntryList(
-                                content.data,
-                                listState,
-                                padding,
-                                state.selection,
-                                onClick,
-                                onLongClick,
-                                onMore,
-                            )
-                        ViewLayout.Grid ->
-                            EntryGrid(
-                                content.data,
-                                gridState,
-                                padding,
-                                state.selection,
-                                onClick,
-                                onLongClick,
-                            )
-                    }
-                }
-        }
     }
 }
 
+@Suppress("UnstableCollections") // Strong skipping compares these collections by instance.
 @Composable
 private fun EntryList(
     entries: List<FileEntry>,
@@ -442,6 +253,7 @@ private fun EntryList(
     }
 }
 
+@Suppress("UnstableCollections") // Strong skipping compares these collections by instance.
 @Composable
 private fun EntryGrid(
     entries: List<FileEntry>,
@@ -466,5 +278,3 @@ private fun EntryGrid(
 }
 
 private val GridCellMinWidth = 104.dp
-
-private fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase()
