@@ -18,9 +18,12 @@ internal object EmptyFolders {
             }
 
     private fun emptyWithin(folder: File): List<File> {
-        if (folder.name.startsWith('.')) return emptyList()
-        val children = folder.listFiles() ?: return emptyList()
-        if (children.isEmpty()) return listOf(folder)
-        return children.filter { it.isDirectory }.flatMap(::emptyWithin)
+        val children =
+            folder.takeUnless { it.name.startsWith('.') }?.listFiles() ?: return emptyList()
+        return if (children.isEmpty()) {
+            listOf(folder)
+        } else {
+            children.filter { it.isDirectory }.flatMap(::emptyWithin)
+        }
     }
 }

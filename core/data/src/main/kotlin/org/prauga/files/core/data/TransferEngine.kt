@@ -5,6 +5,8 @@ package org.prauga.files.core.data
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import org.prauga.files.core.model.TransferKind
 import org.prauga.files.core.model.TransferProgress
 import org.prauga.files.core.model.TransferResult
@@ -19,17 +21,27 @@ internal class TransferEngine(private val mediaIndex: MediaIndex) {
         isCancelled: () -> Boolean,
     ): TransferResult {
         val target = File(destination)
-        if (!target.isDirectory) return TransferResult.Failed
         val items = sources.map(::File)
-        if (items.any { !it.exists() }) return TransferResult.Failed
-        if (items.any { target.isInside(it) }) return TransferResult.IntoItself
+        return when {
+            !target.isDirectory || items.any { !it.exists() } -> TransferResult.Failed
+            items.any { target.isInside(it) } -> TransferResult.IntoItself
+            else -> transfer(items, target, kind, Progress(onProgress), isCancelled)
+        }
+    }
+
+    private fun transfer(
+        items: List<File>,
+        target: File,
+        kind: TransferKind,
+        progress: Progress,
+        isCancelled: () -> Boolean,
+    ): TransferResult {
         val work = items.filterNot { kind == TransferKind.Move && it.parentFile == target }
-        val total = work.sumOf { it.totalBytes() }
-        val progress = Progress(total, onProgress)
+        progress.total = work.sumOf { it.totalBytes() }
         val changed = mutableListOf<String>()
-        for (item in work) {
+        val completed = work.all { item ->
             val copy = File(target, uniqueName(target, item.name, item.isDirectory))
-            val result =
+            val moved =
                 if (kind == TransferKind.Move && item.renameTo(copy)) {
                     progress.add(item.totalBytes(), item.name)
                     true
@@ -37,15 +49,18 @@ internal class TransferEngine(private val mediaIndex: MediaIndex) {
                     copyTree(item, copy, progress, isCancelled) &&
                         (kind == TransferKind.Copy || item.deleteRecursively())
                 }
-            if (!result) {
-                mediaIndex.update(changed)
-                return if (isCancelled()) TransferResult.Cancelled else TransferResult.Failed
+            if (moved) {
+                changed += copy.path
+                if (kind == TransferKind.Move) changed += item.path
             }
-            changed += copy.path
-            if (kind == TransferKind.Move) changed += item.path
+            moved
         }
         mediaIndex.update(changed)
-        return TransferResult.Done(work.size)
+        return when {
+            completed -> TransferResult.Done(work.size)
+            isCancelled() -> TransferResult.Cancelled
+            else -> TransferResult.Failed
+        }
     }
 
     private fun copyTree(
@@ -53,21 +68,26 @@ internal class TransferEngine(private val mediaIndex: MediaIndex) {
         target: File,
         progress: Progress,
         isCancelled: () -> Boolean,
-    ): Boolean {
+    ): Boolean =
         if (source.isDirectory) {
-            if (!target.mkdir()) return false
-            val children = source.listFiles() ?: return false
-            return children.all { copyTree(it, File(target, it.name), progress, isCancelled) }
+            target.mkdir() &&
+                source.listFiles()?.all {
+                    copyTree(it, File(target, it.name), progress, isCancelled)
+                } == true
+        } else {
+            copyFile(source, target, progress, isCancelled)
         }
-        return try {
+
+    private fun copyFile(
+        source: File,
+        target: File,
+        progress: Progress,
+        isCancelled: () -> Boolean,
+    ): Boolean =
+        try {
             source.inputStream().use { input ->
                 target.outputStream().use { output ->
-                    val buffer = ByteArray(BUFFER_BYTES)
-                    while (true) {
-                        if (isCancelled()) throw IOException("cancelled")
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
+                    copyStream(input, output, isCancelled) { read ->
                         progress.add(read.toLong(), source.name)
                     }
                 }
@@ -78,12 +98,25 @@ internal class TransferEngine(private val mediaIndex: MediaIndex) {
             target.delete()
             false
         }
+
+    private fun copyStream(
+        input: InputStream,
+        output: OutputStream,
+        isCancelled: () -> Boolean,
+        onWrite: (Int) -> Unit,
+    ) {
+        val buffer = ByteArray(BUFFER_BYTES)
+        while (!isCancelled()) {
+            val read = input.read(buffer)
+            if (read < 0) return
+            output.write(buffer, 0, read)
+            onWrite(read)
+        }
+        throw IOException("cancelled")
     }
 
-    private class Progress(
-        private val total: Long,
-        private val onProgress: (TransferProgress) -> Unit,
-    ) {
+    private class Progress(private val onProgress: (TransferProgress) -> Unit) {
+        var total = 0L
         private var done = 0L
 
         fun add(bytes: Long, name: String) {

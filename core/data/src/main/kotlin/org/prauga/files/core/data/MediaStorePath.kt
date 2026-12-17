@@ -8,12 +8,14 @@ import java.io.File
 internal object MediaStorePath {
 
     fun resolve(root: String, relativePath: String, displayName: String): String? {
-        if (!isSafeName(displayName)) return null
         val folders = relativePath.split('/').filter { it.isNotEmpty() }
-        if (!folders.all(::isSafeName)) return null
-        return folders
-            .fold(File(root)) { parent, folder -> File(parent, folder) }
-            .let { File(it, displayName).path }
+        return if (isSafeName(displayName) && folders.all(::isSafeName)) {
+            folders
+                .fold(File(root)) { parent, folder -> File(parent, folder) }
+                .let { File(it, displayName).path }
+        } else {
+            null
+        }
     }
 
     private fun isSafeName(name: String): Boolean =

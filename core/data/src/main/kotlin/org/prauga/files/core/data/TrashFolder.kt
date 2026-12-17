@@ -18,19 +18,13 @@ internal class TrashFolder(private val root: File) {
 
     fun moveIn(path: String, nowMillis: Long): String? {
         val source = File(path)
-        if (!source.exists() || contains(path)) return null
-        if (!files.isDirectory && !files.mkdirs()) return null
-        if (!info.isDirectory && !info.mkdirs()) return null
-        val noMedia = File(root, ".nomedia")
-        if (!noMedia.exists() && !noMedia.createNewFile()) return null
+        if (!source.exists() || contains(path) || !prepared()) return null
         val id = UUID.randomUUID().toString()
         val record = infoFile(id)
         record.writeText("$PATH=${URLEncoder.encode(source.path, UTF_8)}\n$DELETED=$nowMillis\n")
-        if (!source.renameTo(File(files, id))) {
-            record.delete()
-            return null
-        }
-        return id
+        val moved = source.renameTo(File(files, id))
+        if (!moved) record.delete()
+        return id.takeIf { moved }
     }
 
     fun list(): List<TrashedItem> =
@@ -43,19 +37,25 @@ internal class TrashFolder(private val root: File) {
     fun restore(id: String): FileOperationResult {
         val item = read(id) ?: return FileOperationResult.Failed
         val target = File(item.originalPath)
-        if (target.exists()) return FileOperationResult.AlreadyExists
-        val parent = target.parentFile ?: return FileOperationResult.Failed
-        if (!parent.isDirectory && !parent.mkdirs()) return FileOperationResult.Failed
-        if (!File(files, id).renameTo(target)) return FileOperationResult.Failed
-        infoFile(id).delete()
-        return FileOperationResult.Done
+        val parent = target.parentFile
+        return when {
+            target.exists() -> FileOperationResult.AlreadyExists
+            parent == null || !parent.isFolder() || !File(files, id).renameTo(target) ->
+                FileOperationResult.Failed
+            else -> {
+                infoFile(id).delete()
+                FileOperationResult.Done
+            }
+        }
     }
 
     fun deleteForever(id: String): FileOperationResult {
-        if (read(id) == null) return FileOperationResult.Failed
         val item = File(files, id)
-        if (item.exists() && !item.deleteRecursively()) return FileOperationResult.Failed
-        return if (infoFile(id).delete()) FileOperationResult.Done else FileOperationResult.Failed
+        val deleted =
+            read(id) != null &&
+                (!item.exists() || item.deleteRecursively()) &&
+                infoFile(id).delete()
+        return if (deleted) FileOperationResult.Done else FileOperationResult.Failed
     }
 
     fun deleteExpired(nowMillis: Long, keepMillis: Long): List<TrashedItem> =
@@ -64,19 +64,25 @@ internal class TrashFolder(private val root: File) {
             .filter { deleteForever(it.id) == FileOperationResult.Done }
 
     private fun read(id: String): TrashedItem? {
-        if (!isSafeId(id)) return null
-        val record = infoFile(id).takeIf { it.isFile } ?: return null
+        val record = infoFile(id).takeIf { isSafeId(id) && it.isFile } ?: return null
         val fields =
             record
                 .readLines()
                 .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 } }
                 .associate { it[0] to it[1] }
-        val path = fields[PATH]?.let { URLDecoder.decode(it, UTF_8) } ?: return null
-        val deleted = fields[DELETED]?.toLongOrNull() ?: return null
+        val path = fields[PATH]?.let { URLDecoder.decode(it, UTF_8) }
+        val deleted = fields[DELETED]?.toLongOrNull()
         val item = File(files, id)
-        if (!item.exists()) return null
-        val size = if (item.isDirectory) FolderSize.of(item).bytes else item.length()
-        return TrashedItem(id, File(path).name, path, deleted, item.isDirectory, size)
+        return if (path == null || deleted == null || !item.exists()) {
+            null
+        } else {
+            TrashedItem(id, File(path).name, path, deleted, item.isDirectory, item.size())
+        }
+    }
+
+    private fun prepared(): Boolean {
+        val noMedia = File(root, ".nomedia")
+        return files.isFolder() && info.isFolder() && (noMedia.exists() || noMedia.createNewFile())
     }
 
     private fun infoFile(id: String) = File(info, id + INFO_SUFFIX)
@@ -91,3 +97,7 @@ internal class TrashFolder(private val root: File) {
         const val DELETED = "DeletionMillis"
     }
 }
+
+private fun File.isFolder(): Boolean = isDirectory || mkdirs()
+
+private fun File.size(): Long = if (isDirectory) FolderSize.of(this).bytes else length()
