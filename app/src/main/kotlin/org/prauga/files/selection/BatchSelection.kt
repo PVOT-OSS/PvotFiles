@@ -61,6 +61,7 @@ internal constructor(
         entries().filterIsInstance<FileEntry.File>().filter { it.path in selected }
 }
 
+@Suppress("UnstableCollections") // Strong skipping compares these entries by instance.
 @Composable
 fun rememberBatchSelection(
     entries: List<FileEntry>,
