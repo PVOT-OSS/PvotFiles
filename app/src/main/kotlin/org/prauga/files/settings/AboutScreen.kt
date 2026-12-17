@@ -66,7 +66,11 @@ private val libraries =
     )
 
 @Composable
-fun AboutScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     BackHandler(onBack = onBack)
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -76,6 +80,7 @@ fun AboutScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
         }
     val listState = rememberLazyListState()
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
             PvotTopBar(
                 title = stringResource(R.string.about_title),
@@ -118,6 +123,7 @@ fun AboutScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
     }
 }
 
+@Suppress("UnstableCollections") // The links are fixed top-level lists.
 @Composable
 private fun Links(title: String, links: List<Link>, open: (String) -> Unit) {
     PvotListGroup(Modifier.fillMaxWidth(), title = title) {
