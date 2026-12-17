@@ -6,8 +6,10 @@ package org.prauga.files.home
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
@@ -34,6 +36,7 @@ import com.prauga.pvot.designsystem.components.list.PvotListGroup
 import com.prauga.pvot.designsystem.components.list.PvotPreferenceRow
 import com.prauga.pvot.designsystem.components.list.PvotRowChevron
 import com.prauga.pvot.designsystem.components.list.PvotRowIconStyle
+import com.prauga.pvot.designsystem.components.progress.PvotProportionBarColors
 import com.prauga.pvot.designsystem.components.progress.PvotProportionBarDefaults
 import com.prauga.pvot.designsystem.navigation.PvotTopBar
 import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
@@ -52,6 +55,7 @@ import org.prauga.files.core.model.Tag
 import org.prauga.files.core.model.Volume
 import org.prauga.files.info.EntryActionsSheets
 import org.prauga.files.selection.BatchOverlay
+import org.prauga.files.selection.BatchSelection
 import org.prauga.files.selection.BatchTopBar
 import org.prauga.files.selection.rememberBatchSelection
 
@@ -66,6 +70,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenLocation: (SavedLocation) -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -101,9 +106,11 @@ fun HomeScreen(
         onOpenLocation = onOpenLocation,
         onAddLocation = { pickFolder.launch(null) },
         bottomBar = bottomBar,
+        modifier = modifier,
     )
 }
 
+@Suppress("UnstableCollections") // Strong skipping compares these lists by instance.
 @Composable
 private fun HomeContent(
     state: UiState<StorageUsage>,
@@ -124,6 +131,7 @@ private fun HomeContent(
     onOpenLocation: (SavedLocation) -> Unit,
     onAddLocation: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val barColors = PvotProportionBarDefaults.tonalColors()
     val listState = rememberLazyListState()
@@ -134,19 +142,8 @@ private fun HomeContent(
     var actionsPath by rememberSaveable { mutableStateOf<String?>(null) }
     val compact = rememberPvotTopBarCompact(listState)
     PvotScreenScaffold(
-        topBar = {
-            if (batch.active) {
-                BatchTopBar(batch, compact)
-            } else {
-                PvotTopBar(title = stringResource(R.string.home_title), compact = compact) {
-                    PvotTopBarAction(
-                        icon = painterResource(R.drawable.ic_settings),
-                        contentDescription = stringResource(R.string.settings_title),
-                        onClick = onOpenSettings,
-                    )
-                }
-            }
-        },
+        modifier = modifier,
+        topBar = { HomeTopBar(batch, compact, onOpenSettings) },
         bottomBar = bottomBar,
         snackbarHost = { PvotSnackbarHost(snackbar) },
         overlay = {
@@ -163,228 +160,223 @@ private fun HomeContent(
             state = listState,
             contentPadding = PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
         ) {
-            when (state) {
-                UiState.Loading -> item { PvotLoadingContent() }
-                is UiState.Error ->
-                    item {
-                        PvotErrorContent(
-                            title = stringResource(R.string.home_error_title),
-                            message = stringResource(R.string.home_error_message),
-                            onRetry = { onEvent(HomeEvent.Refresh) },
-                        )
-                    }
-                is UiState.Success -> {
-                    item { StorageCard(state.data, barColors, Modifier.fillMaxWidth()) }
-                    item {
-                        PvotListGroup(Modifier.fillMaxWidth()) {
-                            state.data.categories.forEachIndexed { index, usage ->
-                                item {
-                                    CategoryRow(
-                                        usage = usage,
-                                        totalBytes = state.data.totalBytes,
-                                        color =
-                                            barColors.segmentColors[
-                                                    index % barColors.segmentColors.size],
-                                        trackColor = barColors.trackColor,
-                                        onClick = { onOpenCategory(usage.category) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (favourites.isNotEmpty()) {
-                item {
-                    PvotListGroup(
-                        modifier = Modifier.fillMaxWidth(),
-                        title = stringResource(R.string.home_favourites),
-                    ) {
-                        favourites.forEach { favourite ->
-                            item {
-                                PvotPreferenceRow(
-                                    title = File(favourite.path).name,
-                                    onClick = {
-                                        if (favourite.isDirectory) {
-                                            onOpenFolder(favourite.path)
-                                        } else {
-                                            val file = File(favourite.path)
-                                            launcher.open(
-                                                FileEntry.File(
-                                                    file.path,
-                                                    file.name,
-                                                    0L,
-                                                    sizeBytes = 0L,
-                                                )
-                                            )
-                                        }
-                                    },
-                                    icon = {
-                                        if (favourite.isDirectory) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_folder),
-                                                contentDescription = null,
-                                            )
-                                        } else {
-                                            FileKindIcon(favourite.path)
-                                        }
-                                    },
-                                    iconStyle = PvotRowIconStyle.Plain,
-                                    chevron = PvotRowChevron.Arrow,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            storageSection(state, barColors, onOpenCategory) { onEvent(HomeEvent.Refresh) }
+            if (favourites.isNotEmpty()) favouritesSection(favourites, onOpenFolder, launcher::open)
             item {
-                PvotListGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = stringResource(R.string.home_locations),
-                ) {
-                    item {
-                        PvotPreferenceRow(
-                            title = stringResource(R.string.browse_root_title),
-                            onClick = onOpenDevice,
-                            icon = {
+                LocationsGroup(
+                    downloadsPath = downloadsPath,
+                    volumes = volumes,
+                    locations = locations,
+                    onOpenDevice = onOpenDevice,
+                    onOpenFolder = onOpenFolder,
+                    onOpenLocation = onOpenLocation,
+                    onAddLocation = onAddLocation,
+                    onOpenTrash = onOpenTrash,
+                    onOpenSafe = onOpenSafe,
+                )
+            }
+            if (tags.isNotEmpty()) tagsSection(tags, onOpenTag)
+            if (recent.isNotEmpty()) {
+                recentSection(recent, batch, launcher::open) { actionsPath = it.path }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTopBar(batch: BatchSelection, compact: Boolean, onOpenSettings: () -> Unit) {
+    if (batch.active) {
+        BatchTopBar(batch, compact)
+    } else {
+        PvotTopBar(title = stringResource(R.string.home_title), compact = compact) {
+            PvotTopBarAction(
+                icon = painterResource(R.drawable.ic_settings),
+                contentDescription = stringResource(R.string.settings_title),
+                onClick = onOpenSettings,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.storageSection(
+    state: UiState<StorageUsage>,
+    barColors: PvotProportionBarColors,
+    onOpenCategory: (FileCategory) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        UiState.Loading -> item { PvotLoadingContent() }
+        is UiState.Error ->
+            item {
+                PvotErrorContent(
+                    title = stringResource(R.string.home_error_title),
+                    message = stringResource(R.string.home_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success -> {
+            item { StorageCard(state.data, barColors, Modifier.fillMaxWidth()) }
+            item {
+                PvotListGroup(Modifier.fillMaxWidth()) {
+                    state.data.categories.forEachIndexed { index, usage ->
+                        item {
+                            CategoryRow(
+                                usage = usage,
+                                totalBytes = state.data.totalBytes,
+                                color =
+                                    barColors.segmentColors[index % barColors.segmentColors.size],
+                                trackColor = barColors.trackColor,
+                                onClick = { onOpenCategory(usage.category) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.favouritesSection(
+    favourites: List<Favourite>,
+    onOpenFolder: (String) -> Unit,
+    onOpenFile: (FileEntry.File) -> Unit,
+) {
+    item {
+        PvotListGroup(
+            modifier = Modifier.fillMaxWidth(),
+            title = stringResource(R.string.home_favourites),
+        ) {
+            favourites.forEach { favourite ->
+                item {
+                    PvotPreferenceRow(
+                        title = File(favourite.path).name,
+                        onClick = {
+                            if (favourite.isDirectory) {
+                                onOpenFolder(favourite.path)
+                            } else {
+                                val file = File(favourite.path)
+                                onOpenFile(FileEntry.File(file.path, file.name, 0L, sizeBytes = 0L))
+                            }
+                        },
+                        icon = {
+                            if (favourite.isDirectory) {
                                 Icon(
                                     painterResource(R.drawable.ic_folder),
                                     contentDescription = null,
                                 )
-                            },
-                            iconStyle = PvotRowIconStyle.Plain,
-                            chevron = PvotRowChevron.Arrow,
-                        )
-                    }
-                    if (downloadsPath != null) {
-                        item {
-                            PvotPreferenceRow(
-                                title = stringResource(R.string.home_downloads),
-                                onClick = { onOpenFolder(downloadsPath) },
-                                icon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_download),
-                                        contentDescription = null,
-                                    )
-                                },
-                                iconStyle = PvotRowIconStyle.Plain,
-                                chevron = PvotRowChevron.Arrow,
-                            )
-                        }
-                    }
-                    volumes.forEach { volume ->
-                        item {
-                            PvotPreferenceRow(
-                                title = volume.label,
-                                onClick = { onOpenFolder(volume.path) },
-                                icon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_sd_card),
-                                        contentDescription = null,
-                                    )
-                                },
-                                iconStyle = PvotRowIconStyle.Plain,
-                                chevron = PvotRowChevron.Arrow,
-                            )
-                        }
-                    }
-                    locations.forEach { location ->
-                        item {
-                            PvotPreferenceRow(
-                                title = location.label,
-                                onClick = { onOpenLocation(location) },
-                                icon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_cloud),
-                                        contentDescription = null,
-                                    )
-                                },
-                                iconStyle = PvotRowIconStyle.Plain,
-                                chevron = PvotRowChevron.Arrow,
-                            )
-                        }
-                    }
-                    item {
-                        PvotPreferenceRow(
-                            title = stringResource(R.string.location_add),
-                            onClick = onAddLocation,
-                            icon = {
-                                Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-                            },
-                            iconStyle = PvotRowIconStyle.Plain,
-                            showChevron = false,
-                        )
-                    }
-                    item {
-                        PvotPreferenceRow(
-                            title = stringResource(R.string.trash_title),
-                            onClick = onOpenTrash,
-                            icon = {
-                                Icon(
-                                    painterResource(R.drawable.ic_delete),
-                                    contentDescription = null,
-                                )
-                            },
-                            iconStyle = PvotRowIconStyle.Plain,
-                            chevron = PvotRowChevron.Arrow,
-                        )
-                    }
-                    item {
-                        PvotPreferenceRow(
-                            title = stringResource(R.string.safe_title),
-                            onClick = onOpenSafe,
-                            icon = {
-                                Icon(painterResource(R.drawable.ic_lock), contentDescription = null)
-                            },
-                            iconStyle = PvotRowIconStyle.Plain,
-                            chevron = PvotRowChevron.Arrow,
-                        )
-                    }
+                            } else {
+                                FileKindIcon(favourite.path)
+                            }
+                        },
+                        iconStyle = PvotRowIconStyle.Plain,
+                        chevron = PvotRowChevron.Arrow,
+                    )
                 }
             }
-            if (tags.isNotEmpty()) {
-                item {
-                    PvotListGroup(
-                        modifier = Modifier.fillMaxWidth(),
-                        title = stringResource(R.string.home_tags),
-                    ) {
-                        tags.forEach { tag ->
-                            item {
-                                PvotPreferenceRow(
-                                    title = tag.name,
-                                    onClick = { onOpenTag(tag.name) },
-                                    icon = { TagDot(tag.color) },
-                                    iconStyle = PvotRowIconStyle.Plain,
-                                    chevron = PvotRowChevron.Arrow,
-                                )
-                            }
-                        }
-                    }
+        }
+    }
+}
+
+@Suppress("UnstableCollections") // Strong skipping compares these lists by instance.
+@Composable
+private fun LocationsGroup(
+    downloadsPath: String?,
+    volumes: List<Volume>,
+    locations: List<SavedLocation>,
+    onOpenDevice: () -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onOpenLocation: (SavedLocation) -> Unit,
+    onAddLocation: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenSafe: () -> Unit,
+) {
+    PvotListGroup(
+        modifier = Modifier.fillMaxWidth(),
+        title = stringResource(R.string.home_locations),
+    ) {
+        item {
+            PlaceRow(stringResource(R.string.browse_root_title), R.drawable.ic_folder, onOpenDevice)
+        }
+        if (downloadsPath != null) {
+            item {
+                PlaceRow(stringResource(R.string.home_downloads), R.drawable.ic_download) {
+                    onOpenFolder(downloadsPath)
                 }
             }
-            if (recent.isNotEmpty()) {
+        }
+        volumes.forEach { volume ->
+            item { PlaceRow(volume.label, R.drawable.ic_sd_card) { onOpenFolder(volume.path) } }
+        }
+        locations.forEach { location ->
+            item { PlaceRow(location.label, R.drawable.ic_cloud) { onOpenLocation(location) } }
+        }
+        item {
+            PvotPreferenceRow(
+                title = stringResource(R.string.location_add),
+                onClick = onAddLocation,
+                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                iconStyle = PvotRowIconStyle.Plain,
+                showChevron = false,
+            )
+        }
+        item { PlaceRow(stringResource(R.string.trash_title), R.drawable.ic_delete, onOpenTrash) }
+        item { PlaceRow(stringResource(R.string.safe_title), R.drawable.ic_lock, onOpenSafe) }
+    }
+}
+
+@Composable
+private fun PlaceRow(title: String, @DrawableRes icon: Int, onClick: () -> Unit) {
+    PvotPreferenceRow(
+        title = title,
+        onClick = onClick,
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        iconStyle = PvotRowIconStyle.Plain,
+        chevron = PvotRowChevron.Arrow,
+    )
+}
+
+private fun LazyListScope.tagsSection(tags: List<Tag>, onOpenTag: (String) -> Unit) {
+    item {
+        PvotListGroup(
+            modifier = Modifier.fillMaxWidth(),
+            title = stringResource(R.string.home_tags),
+        ) {
+            tags.forEach { tag ->
                 item {
-                    PvotListGroup(
+                    PvotPreferenceRow(
+                        title = tag.name,
+                        onClick = { onOpenTag(tag.name) },
+                        icon = { TagDot(tag.color) },
+                        iconStyle = PvotRowIconStyle.Plain,
+                        chevron = PvotRowChevron.Arrow,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.recentSection(
+    recent: List<FileEntry.File>,
+    batch: BatchSelection,
+    onOpen: (FileEntry.File) -> Unit,
+    onMore: (FileEntry) -> Unit,
+) {
+    item {
+        PvotListGroup(
+            modifier = Modifier.fillMaxWidth(),
+            title = stringResource(R.string.home_recent),
+        ) {
+            recent.forEach { file ->
+                item {
+                    FileEntryRow(
+                        file,
+                        onClick = { if (batch.active) batch.toggle(file.path) else onOpen(file) },
+                        onLongClick = { batch.toggle(it.path) },
                         modifier = Modifier.fillMaxWidth(),
-                        title = stringResource(R.string.home_recent),
-                    ) {
-                        recent.forEach { file ->
-                            item {
-                                FileEntryRow(
-                                    file,
-                                    onClick = {
-                                        if (batch.active) batch.toggle(file.path)
-                                        else launcher.open(file)
-                                    },
-                                    onLongClick = { batch.toggle(it.path) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    selected = file.path in batch.selected,
-                                    onMore =
-                                        if (batch.active) null else ({ actionsPath = it.path }),
-                                )
-                            }
-                        }
-                    }
+                        selected = file.path in batch.selected,
+                        onMore = if (batch.active) null else onMore,
+                    )
                 }
             }
         }
