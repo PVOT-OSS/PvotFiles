@@ -28,7 +28,8 @@ internal constructor(
     private val entries: () -> List<FileEntry>,
     private val read: () -> List<String>,
     private val write: (List<String>) -> Unit,
-    internal val viewModel: FileBatchViewModel,
+    private val onDelete: (List<String>) -> Unit,
+    private val onMoveToSafe: (List<String>) -> Unit,
     internal val launcher: FileLauncher,
     internal val snackbar: SnackbarHostState,
 ) {
@@ -50,6 +51,12 @@ internal constructor(
 
     fun clear() = write(emptyList())
 
+    internal fun deleteSelected() = onDelete(takeSelection())
+
+    internal fun moveSelectedToSafe() = onMoveToSafe(takeSelection())
+
+    private fun takeSelection(): List<String> = read().also { clear() }
+
     internal fun selectedFiles(): List<FileEntry.File> =
         entries().filterIsInstance<FileEntry.File>().filter { it.path in selected }
 }
@@ -60,7 +67,7 @@ fun rememberBatchSelection(
     launcher: FileLauncher,
     snackbar: SnackbarHostState,
     viewModel: FileBatchViewModel = hiltViewModel(),
-    onChanged: () -> Unit,
+    onChange: () -> Unit,
 ): BatchSelection {
     var paths by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val present = entries.map { it.path }.toSet()
@@ -90,13 +97,21 @@ fun rememberBatchSelection(
                 BatchEffect.MovedToSafe -> snackbar.showSnackbar(movedToSafe)
                 BatchEffect.SafeFolderNeedsSetup -> snackbar.showSnackbar(needsSetup)
                 BatchEffect.Failed -> snackbar.showSnackbar(failed)
-                BatchEffect.Changed -> onChanged()
+                BatchEffect.Changed -> onChange()
             }
         }
     }
     val latestEntries by rememberUpdatedState(entries)
     return remember(viewModel, launcher, snackbar) {
-        BatchSelection({ latestEntries }, { paths }, { paths = it }, viewModel, launcher, snackbar)
+        BatchSelection(
+            entries = { latestEntries },
+            read = { paths },
+            write = { paths = it },
+            onDelete = viewModel::delete,
+            onMoveToSafe = viewModel::moveToSafe,
+            launcher = launcher,
+            snackbar = snackbar,
+        )
     }
 }
 
@@ -108,11 +123,7 @@ fun BatchTopBar(selection: BatchSelection, compact: Boolean) {
         onClear = selection::clear,
         onSelectAll = selection::selectAll,
         onShare = { selection.launcher.shareAll(selection.selectedFiles()) },
-        onDelete = {
-            val paths = selection.selected.toList()
-            selection.clear()
-            selection.viewModel.delete(paths)
-        },
+        onDelete = selection::deleteSelected,
         onMore = { selection.sheetOpen = true },
     )
 }
@@ -124,11 +135,7 @@ fun BatchOverlay(selection: BatchSelection) {
         count = selection.selected.size,
         onDismiss = { selection.sheetOpen = false },
         onTags = { selection.tagsOpen = true },
-        onMoveToSafe = {
-            val paths = selection.selected.toList()
-            selection.clear()
-            selection.viewModel.moveToSafe(paths)
-        },
+        onMoveToSafe = selection::moveSelectedToSafe,
     )
     TagPickerSheet(
         paths = if (selection.tagsOpen) selection.selected.toList() else emptyList(),

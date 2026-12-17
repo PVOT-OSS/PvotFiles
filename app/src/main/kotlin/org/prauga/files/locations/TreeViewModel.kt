@@ -13,13 +13,13 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.DocumentTreeRepository
 import org.prauga.files.core.model.DocumentEntry
 import org.prauga.files.core.model.SavedLocation
@@ -55,7 +55,7 @@ constructor(
             }
             .stateIn(
                 viewModelScope,
-                SharingStarted.WhileSubscribed(5_000),
+                WhileScreenSubscribed,
                 TreeUiState(location.label, false, UiState.Loading),
             )
 

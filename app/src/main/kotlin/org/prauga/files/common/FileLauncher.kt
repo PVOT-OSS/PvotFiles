@@ -83,7 +83,7 @@ class FileLauncher(
     private fun uriFor(file: FileEntry.File): Uri? =
         try {
             FileProvider.getUriForFile(context, "${context.packageName}.files", File(file.path))
-        } catch (e: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             tell(unavailableMessage)
             null
         }
@@ -91,7 +91,7 @@ class FileLauncher(
     private fun start(intent: Intent) {
         try {
             context.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
             tell(noAppMessage)
         }
     }

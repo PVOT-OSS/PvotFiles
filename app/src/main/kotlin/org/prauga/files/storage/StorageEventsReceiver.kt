@@ -24,49 +24,53 @@ class StorageEventsReceiver : BroadcastReceiver() {
         val path = intent.data?.path ?: return
         val notifications = NotificationManagerCompat.from(context)
         when (intent.action) {
-            Intent.ACTION_MEDIA_MOUNTED -> {
-                if (
-                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                        PackageManager.PERMISSION_GRANTED
-                ) {
-                    return
-                }
-                val volume =
-                    context
-                        .getSystemService(StorageManager::class.java)
-                        .getStorageVolume(File(path))
-                if (volume == null || volume.isPrimary || !volume.isRemovable) return
-                createChannel(context)
-                val open =
-                    Intent(context, MainActivity::class.java)
-                        .setAction(LaunchTarget.Folder.action)
-                        .putExtra(LaunchTarget.EXTRA_PATH, path)
-                val notification =
-                    NotificationCompat.Builder(context, CHANNEL_ID)
-                        .setSmallIcon(R.drawable.ic_sd_card)
-                        .setContentTitle(
-                            context.getString(
-                                R.string.storage_ready_title,
-                                volume.getDescription(context),
-                            )
-                        )
-                        .setContentText(context.getString(R.string.storage_ready_text))
-                        .setContentIntent(
-                            PendingIntent.getActivity(
-                                context,
-                                path.hashCode(),
-                                open,
-                                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                            )
-                        )
-                        .setAutoCancel(true)
-                        .build()
-                notifications.notify(TAG, path.hashCode(), notification)
-            }
+            Intent.ACTION_MEDIA_MOUNTED -> notifyMounted(context, path, notifications)
             Intent.ACTION_MEDIA_EJECT,
             Intent.ACTION_MEDIA_UNMOUNTED,
             Intent.ACTION_MEDIA_REMOVED -> notifications.cancel(TAG, path.hashCode())
         }
+    }
+
+    private fun notifyMounted(
+        context: Context,
+        path: String,
+        notifications: NotificationManagerCompat,
+    ) {
+        if (
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val volume =
+            context.getSystemService(StorageManager::class.java).getStorageVolume(File(path))
+        if (volume == null || volume.isPrimary || !volume.isRemovable) return
+        createChannel(context)
+        val open =
+            Intent(context, MainActivity::class.java)
+                .setAction(LaunchTarget.Folder.action)
+                .putExtra(LaunchTarget.EXTRA_PATH, path)
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_sd_card)
+                .setContentTitle(
+                    context.getString(
+                        R.string.storage_ready_title,
+                        volume.getDescription(context),
+                    )
+                )
+                .setContentText(context.getString(R.string.storage_ready_text))
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        context,
+                        path.hashCode(),
+                        open,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                )
+                .setAutoCancel(true)
+                .build()
+        notifications.notify(TAG, path.hashCode(), notification)
     }
 
     private fun createChannel(context: Context) {

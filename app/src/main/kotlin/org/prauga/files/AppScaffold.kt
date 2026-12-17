@@ -40,7 +40,7 @@ import org.prauga.files.trash.TrashScreen
 fun AppScaffold(
     launch: LaunchTarget? = null,
     launchFolder: String? = null,
-    onLaunchHandled: () -> Unit = {},
+    onConsumeLaunch: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -48,13 +48,13 @@ fun AppScaffold(
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            AccessScreen { AppTabs(launch, launchFolder, onLaunchHandled) }
+            AccessScreen { AppTabs(launch, launchFolder, onConsumeLaunch) }
         }
     }
 }
 
 @Composable
-private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onLaunchHandled: () -> Unit) {
+private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onConsumeLaunch: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(AppTab.Home) }
     val tabStates = rememberSaveableStateHolder()
     val navBar: @Composable () -> Unit = { AppNavBar(selected = tab, onSelect = { tab = it }) }
@@ -81,7 +81,7 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onLaunchHandle
             }
             null -> return@LaunchedEffect
         }
-        onLaunchHandled()
+        onConsumeLaunch()
     }
     BackHandler(enabled = tab != AppTab.Home) { tab = AppTab.Home }
     tabStates.SaveableStateProvider(tab) {
@@ -94,7 +94,7 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onLaunchHandle
                         tab = AppTab.Browse
                     },
                     safeRequested = safeRequested,
-                    onSafeOpened = { safeRequested = false },
+                    onConsumeSafeRequest = { safeRequested = false },
                     bottomBar = navBar,
                 )
             AppTab.Clean -> CleanTab(bottomBar = navBar)
@@ -102,13 +102,13 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onLaunchHandle
                 SearchScreen(
                     bottomBar = navBar,
                     folder = searchFolder,
-                    onFolderHandled = { searchFolder = null },
+                    onConsumeFolder = { searchFolder = null },
                 )
             AppTab.Browse ->
                 BrowseScreen(
                     bottomBar = navBar,
                     openPath = browseTarget,
-                    onOpened = { browseTarget = null },
+                    onConsumeOpenPath = { browseTarget = null },
                     onSearchIn = {
                         searchFolder = it
                         tab = AppTab.Search
@@ -141,7 +141,7 @@ private fun HomeTab(
     onOpenDevice: () -> Unit,
     onOpenFolder: (String) -> Unit,
     safeRequested: Boolean,
-    onSafeOpened: () -> Unit,
+    onConsumeSafeRequest: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf<FileCategory?>(null) }
@@ -150,7 +150,7 @@ private fun HomeTab(
     LaunchedEffect(safeRequested) {
         if (safeRequested) {
             safeOpen = true
-            onSafeOpened()
+            onConsumeSafeRequest()
         }
     }
     var tagOpen by rememberSaveable { mutableStateOf<String?>(null) }

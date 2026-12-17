@@ -22,11 +22,10 @@ class TransferWorker(context: Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
 
     override suspend fun doWork(): Result {
-        val sources = inputData.getStringArray(KEY_SOURCES)?.toList() ?: return Result.failure()
-        val destination = inputData.getString(KEY_DESTINATION) ?: return Result.failure()
-        val kind =
-            TransferKind.entries.firstOrNull { it.name == inputData.getString(KEY_KIND) }
-                ?: return Result.failure()
+        val sources = inputData.getStringArray(KEY_SOURCES)?.toList()
+        val destination = inputData.getString(KEY_DESTINATION)
+        val kind = kind()
+        if (sources == null || destination == null || kind == null) return Result.failure()
         val transfers =
             EntryPointAccessors.fromApplication(applicationContext, TransferEntryPoint::class.java)
                 .transfers()
@@ -43,8 +42,7 @@ class TransferWorker(context: Context, parameters: WorkerParameters) :
                     setForegroundAsync(foregroundInfo(kind, progress))
                 }
             }
-        // Outputs become inputs of the transfer appended after this one, so no input key may
-        // appear.
+        // Outputs become the next chained transfer's inputs, so they must not reuse an input key.
         val output = workDataOf(KEY_OUTCOME to result.outcome())
         return when (result) {
             is TransferResult.Done -> Result.success(output)
@@ -53,11 +51,10 @@ class TransferWorker(context: Context, parameters: WorkerParameters) :
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
-        foregroundInfo(
-            TransferKind.entries.firstOrNull { it.name == inputData.getString(KEY_KIND) }
-                ?: TransferKind.Copy,
-            null,
-        )
+        foregroundInfo(kind() ?: TransferKind.Copy, null)
+
+    private fun kind(): TransferKind? =
+        TransferKind.entries.firstOrNull { it.name == inputData.getString(KEY_KIND) }
 
     private fun foregroundInfo(kind: TransferKind, progress: TransferProgress?): ForegroundInfo {
         createChannel()

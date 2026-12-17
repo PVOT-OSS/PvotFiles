@@ -73,7 +73,7 @@ import org.prauga.files.transfer.ArchiveOperation
 fun BrowseScreen(
     bottomBar: @Composable () -> Unit,
     openPath: String? = null,
-    onOpened: () -> Unit = {},
+    onConsumeOpenPath: () -> Unit = {},
     onSearchIn: (String) -> Unit = {},
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
@@ -85,7 +85,7 @@ fun BrowseScreen(
     LaunchedEffect(openPath) {
         if (openPath != null) {
             viewModel.onEvent(BrowseEvent.GoTo(openPath))
-            onOpened()
+            onConsumeOpenPath()
         }
     }
     BrowseContent(state, viewModel.effects, viewModel::onEvent, bottomBar, onSearchIn)

@@ -12,13 +12,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.TrashRepository
 import org.prauga.files.core.model.FileOperationResult
 import org.prauga.files.core.model.TrashedItem
@@ -41,7 +41,7 @@ class TrashViewModel @Inject constructor(private val repository: TrashRepository
                     )
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+            .stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
 
     fun onEvent(event: TrashEvent) {
         when (event) {

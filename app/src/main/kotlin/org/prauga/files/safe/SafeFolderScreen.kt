@@ -348,7 +348,9 @@ private fun PinField(
 ) {
     PvotTextField(
         value = value,
-        onValueChange = { text -> onValueChange(text.filter { it.isDigit() }.take(MaxPinLength)) },
+        onValueChange = { text ->
+            onValueChange(text.filter { it.isDigit() }.take(MAX_PIN_LENGTH))
+        },
         modifier = Modifier.fillMaxWidth(),
         placeholder = placeholder,
         singleLine = true,
@@ -363,4 +365,4 @@ private fun PinField(
 }
 
 private val LockIconSize = 56.dp
-private const val MaxPinLength = 16
+private const val MAX_PIN_LENGTH = 16

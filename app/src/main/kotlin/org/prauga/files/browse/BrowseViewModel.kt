@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.DirectoryRepository
 import org.prauga.files.core.data.DisplayOptionsRepository
 import org.prauga.files.core.data.FavouritesRepository
@@ -106,7 +107,7 @@ constructor(
             .combine(selection) { state, selected -> state.copy(selection = selected.toSet()) }
             .stateIn(
                 viewModelScope,
-                SharingStarted.WhileSubscribed(5_000),
+                WhileScreenSubscribed,
                 stateFor(path.value, options.value, UiState.Loading),
             )
 

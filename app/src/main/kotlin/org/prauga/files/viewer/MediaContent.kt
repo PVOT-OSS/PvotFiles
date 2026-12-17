@@ -199,7 +199,7 @@ private fun rememberPlayer(uri: String): ExoPlayer {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Surface(player: ExoPlayer, modifier: Modifier) {
+private fun Surface(player: ExoPlayer, modifier: Modifier = Modifier) {
     PlayerSurface(player, modifier, surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
 }
 
@@ -222,7 +222,7 @@ private fun Controls(player: Player) {
         while (true) {
             position = player.currentPosition
             duration = player.duration.coerceAtLeast(0L)
-            delay(PositionPollMillis)
+            delay(POSITION_POLL_MILLIS)
         }
     }
     Row(
@@ -249,7 +249,7 @@ private fun Controls(player: Player) {
             )
         }
         Text(
-            DateUtils.formatElapsedTime(position / 1_000),
+            DateUtils.formatElapsedTime(position / DateUtils.SECOND_IN_MILLIS),
             style = MaterialTheme.typography.labelMedium,
         )
         PvotLinearProgress(
@@ -262,11 +262,11 @@ private fun Controls(player: Player) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            DateUtils.formatElapsedTime(duration / 1_000),
+            DateUtils.formatElapsedTime(duration / DateUtils.SECOND_IN_MILLIS),
             style = MaterialTheme.typography.labelMedium,
         )
     }
 }
 
 private val AudioIconSize = 96.dp
-private const val PositionPollMillis = 250L
+private const val POSITION_POLL_MILLIS = 250L

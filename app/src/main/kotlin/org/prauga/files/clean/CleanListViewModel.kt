@@ -15,12 +15,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.CleanRepository
 import org.prauga.files.core.data.TrashRepository
 import org.prauga.files.core.model.CleanCategory
@@ -47,7 +47,7 @@ constructor(
             }
             .stateIn(
                 viewModelScope,
-                SharingStarted.WhileSubscribed(5_000),
+                WhileScreenSubscribed,
                 CleanListUiState(category, UiState.Loading),
             )
 

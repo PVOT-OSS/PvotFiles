@@ -23,7 +23,7 @@ class MainActivity : PvotBaseActivity() {
                 AppScaffold(
                     launch = launch.value,
                     launchFolder = folder.value,
-                    onLaunchHandled = { launch.value = null },
+                    onConsumeLaunch = { launch.value = null },
                 )
             }
         }

@@ -22,7 +22,12 @@ import dagger.hilt.android.EntryPointAccessors
 import org.prauga.files.core.model.FileEntry
 
 @Composable
-fun FileThumbnail(file: FileEntry.File, size: Dp, fallback: @Composable () -> Unit) {
+fun FileThumbnail(
+    file: FileEntry.File,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    fallback: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val thumbnails =
         remember(context) {
@@ -32,14 +37,15 @@ fun FileThumbnail(file: FileEntry.File, size: Dp, fallback: @Composable () -> Un
                 )
                 .thumbnails()
         }
-    if (!thumbnails.hasThumbnail(file)) {
-        fallback()
-        return
-    }
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val image by
         produceState<ImageBitmap?>(null, file.path, file.lastModifiedMillis, sizePx) {
-            value = thumbnails.thumbnail(file, sizePx)?.asImageBitmap()
+            value =
+                if (thumbnails.hasThumbnail(file)) {
+                    thumbnails.thumbnail(file, sizePx)?.asImageBitmap()
+                } else {
+                    null
+                }
         }
     val loaded = image
     if (loaded == null) {
@@ -48,7 +54,7 @@ fun FileThumbnail(file: FileEntry.File, size: Dp, fallback: @Composable () -> Un
         Image(
             bitmap = loaded,
             contentDescription = null,
-            modifier = Modifier.size(size).clip(PvotShapes.Small),
+            modifier = modifier.size(size).clip(PvotShapes.Small),
             contentScale = ContentScale.Crop,
         )
     }

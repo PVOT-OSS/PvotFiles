@@ -50,7 +50,7 @@ private fun Context.openAllFilesAccessSettings() {
         )
     try {
         startActivity(appSettings)
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: ActivityNotFoundException) {
         startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
     }
 }

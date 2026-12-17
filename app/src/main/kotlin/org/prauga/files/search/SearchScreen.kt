@@ -60,14 +60,14 @@ import org.prauga.files.selection.rememberBatchSelection
 fun SearchScreen(
     bottomBar: @Composable () -> Unit,
     folder: String? = null,
-    onFolderHandled: () -> Unit = {},
+    onConsumeFolder: () -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(folder) {
         if (folder != null) {
             viewModel.onEvent(SearchEvent.FolderChanged(folder))
-            onFolderHandled()
+            onConsumeFolder()
         }
     }
     SearchContent(state, viewModel::onEvent, bottomBar)

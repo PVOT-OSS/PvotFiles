@@ -10,6 +10,7 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +32,12 @@ import org.prauga.files.common.FilesBottomSheet
 import org.prauga.files.core.model.FileInfo
 
 @Composable
-fun InfoSheet(path: String?, onDismiss: () -> Unit, viewModel: InfoViewModel = hiltViewModel()) {
+fun InfoSheet(
+    path: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: InfoViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(path) { if (path != null) viewModel.load(path) }
     val context = LocalContext.current
@@ -46,6 +52,7 @@ fun InfoSheet(path: String?, onDismiss: () -> Unit, viewModel: InfoViewModel = h
         visible = path != null,
         onDismissRequest = onDismiss,
         title = path?.let { File(it).name },
+        modifier = modifier,
     ) {
         when (val info = state) {
             UiState.Loading -> PvotLoadingContent()
@@ -59,7 +66,11 @@ fun InfoSheet(path: String?, onDismiss: () -> Unit, viewModel: InfoViewModel = h
 }
 
 @Composable
-private fun Details(info: FileInfo, canReadLocation: Boolean, onAskLocation: () -> Unit) {
+private fun ColumnScope.Details(
+    info: FileInfo,
+    canReadLocation: Boolean,
+    onAskLocation: () -> Unit,
+) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val size = Formatter.formatFileSize(context, info.sizeBytes)
@@ -99,7 +110,10 @@ private fun Details(info: FileInfo, canReadLocation: Boolean, onAskLocation: () 
         )
     }
     info.durationMillis?.let {
-        Row(stringResource(R.string.info_duration), DateUtils.formatElapsedTime(it / 1_000))
+        Row(
+            stringResource(R.string.info_duration),
+            DateUtils.formatElapsedTime(it / DateUtils.SECOND_IN_MILLIS),
+        )
     }
     val latitude = info.latitude
     val longitude = info.longitude

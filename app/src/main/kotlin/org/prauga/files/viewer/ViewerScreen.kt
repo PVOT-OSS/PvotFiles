@@ -198,7 +198,7 @@ private fun ZoomableImage(
         return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
     }
     val transform = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, MaxZoom)
+        scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
         offset = if (scale == 1f) Offset.Zero else clamp(offset + pan * scale, scale)
     }
     LaunchedEffect(scale) { onZoomChange(scale > 1f) }
@@ -215,9 +215,10 @@ private fun ZoomableImage(
                                 scale = 1f
                                 offset = Offset.Zero
                             } else {
-                                scale = DoubleTapZoom
+                                scale = DOUBLE_TAP_ZOOM
                                 val centre = Offset(size.width / 2f, size.height / 2f)
-                                offset = clamp((centre - tap) * (DoubleTapZoom - 1), DoubleTapZoom)
+                                offset =
+                                    clamp((centre - tap) * (DOUBLE_TAP_ZOOM - 1), DOUBLE_TAP_ZOOM)
                             }
                         }
                     )
@@ -275,7 +276,7 @@ private fun PdfContent(
         verticalArrangement = Arrangement.spacedBy(PvotSpacing.S),
     ) {
         items(content.aspectRatios.size) { index ->
-            val ratio = content.aspectRatios[index].coerceAtLeast(MinPageRatio)
+            val ratio = content.aspectRatios[index].coerceAtLeast(MIN_PAGE_RATIO)
             BoxWithConstraints(
                 Modifier.fillMaxWidth().padding(horizontal = PvotSpacing.S).aspectRatio(1f / ratio),
                 contentAlignment = Alignment.Center,
@@ -310,6 +311,6 @@ private fun entryOf(path: String): FileEntry.File {
     return FileEntry.File(file.path, file.name, file.lastModified(), sizeBytes = file.length())
 }
 
-private const val MaxZoom = 5f
-private const val DoubleTapZoom = 2.5f
-private const val MinPageRatio = 0.1f
+private const val MAX_ZOOM = 5f
+private const val DOUBLE_TAP_ZOOM = 2.5f
+private const val MIN_PAGE_RATIO = 0.1f

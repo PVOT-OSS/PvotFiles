@@ -12,11 +12,11 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.CategoryFilesRepository
 import org.prauga.files.core.model.FileCategory
 import org.prauga.files.core.model.FileEntry
@@ -42,7 +42,7 @@ constructor(
                     )
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+            .stateIn(viewModelScope, WhileScreenSubscribed, UiState.Loading)
 
     fun onEvent(event: CategoryEvent) {
         when (event) {

@@ -7,10 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.prauga.files.common.WhileScreenSubscribed
 import org.prauga.files.core.data.DisplayOptionsRepository
 import org.prauga.files.core.model.DisplayOptions
 import org.prauga.files.core.model.ThemeMode
@@ -21,7 +21,7 @@ class SettingsViewModel @Inject constructor(private val options: DisplayOptionsR
     val state: StateFlow<DisplayOptions> =
         options.options.stateIn(
             viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
+            WhileScreenSubscribed,
             DisplayOptions(),
         )
 

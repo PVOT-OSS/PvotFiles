@@ -19,9 +19,10 @@ class ArchiveWorker(context: Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
 
     override suspend fun doWork(): Result {
-        val operation = operation() ?: return Result.failure()
-        val paths = inputData.getStringArray(KEY_PATHS)?.toList() ?: return Result.failure()
-        val folder = inputData.getString(KEY_FOLDER) ?: return Result.failure()
+        val operation = operation()
+        val paths = inputData.getStringArray(KEY_PATHS)?.toList()
+        val folder = inputData.getString(KEY_FOLDER)
+        if (operation == null || paths == null || folder == null) return Result.failure()
         val archives =
             EntryPointAccessors.fromApplication(applicationContext, ArchiveEntryPoint::class.java)
                 .archives()

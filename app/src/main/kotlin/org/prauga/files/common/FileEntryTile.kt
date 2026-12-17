@@ -47,7 +47,7 @@ fun FileEntryTile(
             .then(
                 if (selected)
                     Modifier.background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = SelectedAlpha)
+                        MaterialTheme.colorScheme.primary.copy(alpha = SELECTED_ALPHA)
                     )
                 else Modifier
             )
@@ -93,4 +93,4 @@ fun FileEntryTile(
 
 private val TileIconSize = 56.dp
 
-private const val SelectedAlpha = 0.14f
+private const val SELECTED_ALPHA = 0.14f
