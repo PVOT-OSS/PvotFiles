@@ -13,13 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.lifecycleScope
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.prauga.pvot.designsystem.components.PvotDialog
 import com.prauga.pvot.designsystem.components.PvotDialogAction
 import com.prauga.pvot.designsystem.components.PvotScreenScaffold
@@ -29,9 +31,6 @@ import com.prauga.pvot.designsystem.navigation.PvotTopBar
 import com.prauga.pvot.designsystem.platform.PvotBaseActivity
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.prauga.files.FilesTheme
 import org.prauga.files.R
 
@@ -41,24 +40,29 @@ class ManageSpaceActivity : PvotBaseActivity() {
         super.onCreate(savedInstanceState)
         setPvotContent {
             FilesTheme {
-                ManageSpace(onBack = ::finish, onClearCache = ::clearCache, onClearAll = ::clearAll)
+                ManageSpaceScreen(onBack = ::finish, onClearAll = ::clearAll)
             }
-        }
-    }
-
-    private fun clearCache() {
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
-            }
-            Toast.makeText(applicationContext, R.string.space_cache_cleared, Toast.LENGTH_SHORT)
-                .show()
         }
     }
 
     private fun clearAll() {
         getSystemService(ActivityManager::class.java).clearApplicationUserData()
     }
+}
+
+@Composable
+private fun ManageSpaceScreen(
+    onBack: () -> Unit,
+    onClearAll: () -> Unit,
+    viewModel: ManageSpaceViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.cacheCleared.collect {
+            Toast.makeText(context, R.string.space_cache_cleared, Toast.LENGTH_SHORT).show()
+        }
+    }
+    ManageSpace(onBack = onBack, onClearCache = viewModel::clearCache, onClearAll = onClearAll)
 }
 
 @Composable

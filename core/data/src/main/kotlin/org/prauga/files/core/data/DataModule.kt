@@ -79,6 +79,8 @@ internal abstract class DataModule {
 
     @Binds abstract fun appsRepository(repository: LocalAppsRepository): AppsRepository
 
+    @Binds abstract fun appCacheRepository(repository: LocalAppCacheRepository): AppCacheRepository
+
     @Binds abstract fun safeCipher(cipher: TinkSafeCipher): SafeCipher
 
     @Binds
