@@ -4,8 +4,10 @@
 package org.prauga.files.category
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
@@ -38,6 +40,7 @@ import org.prauga.files.core.model.FileCategory
 import org.prauga.files.core.model.FileEntry
 import org.prauga.files.info.EntryActionsSheets
 import org.prauga.files.selection.BatchOverlay
+import org.prauga.files.selection.BatchSelection
 import org.prauga.files.selection.BatchTopBar
 import org.prauga.files.selection.rememberBatchSelection
 
@@ -46,6 +49,7 @@ fun CategoryScreen(
     category: FileCategory,
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: CategoryViewModel =
         hiltViewModel<CategoryViewModel, CategoryViewModel.Factory>(key = category.name) {
             it.create(category)
@@ -65,6 +69,7 @@ fun CategoryScreen(
         }
     BackHandler(enabled = batch.active) { batch.clear() }
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
             if (batch.active) {
                 BatchTopBar(batch, compact)
@@ -83,45 +88,63 @@ fun CategoryScreen(
             BatchOverlay(batch)
         },
     ) { padding ->
-        when (val content = state) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
+        CategoryContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            batch = batch,
+            onOpen = launcher::open,
+            onMore = { actionsPath = it.path },
+            onRetry = { viewModel.onEvent(CategoryEvent.Retry) },
+        )
+    }
+}
+
+@Composable
+private fun CategoryContent(
+    state: UiState<List<FileEntry.File>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    batch: BatchSelection,
+    onOpen: (FileEntry.File) -> Unit,
+    onMore: (FileEntry) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.category_error_title),
+                    message = stringResource(R.string.category_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success ->
+            if (state.data.isEmpty()) {
                 CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.category_error_title),
-                        message = stringResource(R.string.category_error_message),
-                        onRetry = { viewModel.onEvent(CategoryEvent.Retry) },
-                    )
+                    PvotEmptyContent(stringResource(R.string.category_empty))
                 }
-            is UiState.Success ->
-                if (content.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.category_empty))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        items(content.data, key = FileEntry.File::path) { file ->
-                            FileEntryRow(
-                                file,
-                                onClick = {
-                                    if (batch.active) batch.toggle(file.path)
-                                    else launcher.open(file)
-                                },
-                                onLongClick = { entry -> batch.toggle(entry.path) },
-                                modifier = Modifier.fillMaxWidth(),
-                                selected = file.path in batch.selected,
-                                onMore =
-                                    if (batch.active) null
-                                    else ({ entry -> actionsPath = entry.path }),
-                            )
-                        }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    items(state.data, key = FileEntry.File::path) { file ->
+                        FileEntryRow(
+                            file,
+                            onClick = {
+                                if (batch.active) batch.toggle(file.path) else onOpen(file)
+                            },
+                            onLongClick = { entry -> batch.toggle(entry.path) },
+                            modifier = Modifier.fillMaxWidth(),
+                            selected = file.path in batch.selected,
+                            onMore = if (batch.active) null else onMore,
+                        )
                     }
                 }
-        }
+            }
     }
 }

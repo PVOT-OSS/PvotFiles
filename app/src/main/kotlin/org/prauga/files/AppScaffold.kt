@@ -41,9 +41,10 @@ fun AppScaffold(
     launch: LaunchTarget? = null,
     launchFolder: String? = null,
     onConsumeLaunch: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
@@ -62,25 +63,18 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onConsumeLaunc
     var safeRequested by rememberSaveable { mutableStateOf(false) }
     var searchFolder by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(launch) {
+        if (launch == null) return@LaunchedEffect
         when (launch) {
-            LaunchTarget.Downloads -> {
+            LaunchTarget.Downloads ->
                 browseTarget =
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         .path
-                tab = AppTab.Browse
-            }
-            LaunchTarget.Clean -> tab = AppTab.Clean
-            LaunchTarget.Folder -> {
-                browseTarget = launchFolder
-                tab = AppTab.Browse
-            }
-            LaunchTarget.Search -> tab = AppTab.Search
-            LaunchTarget.SafeFolder -> {
-                safeRequested = true
-                tab = AppTab.Home
-            }
-            null -> return@LaunchedEffect
+            LaunchTarget.Folder -> browseTarget = launchFolder
+            LaunchTarget.SafeFolder -> safeRequested = true
+            LaunchTarget.Clean,
+            LaunchTarget.Search -> Unit
         }
+        tab = launch.tab
         onConsumeLaunch()
     }
     BackHandler(enabled = tab != AppTab.Home) { tab = AppTab.Home }
@@ -198,3 +192,13 @@ private fun HomeTab(
             )
     }
 }
+
+private val LaunchTarget.tab: AppTab
+    get() =
+        when (this) {
+            LaunchTarget.Downloads,
+            LaunchTarget.Folder -> AppTab.Browse
+            LaunchTarget.Clean -> AppTab.Clean
+            LaunchTarget.Search -> AppTab.Search
+            LaunchTarget.SafeFolder -> AppTab.Home
+        }
