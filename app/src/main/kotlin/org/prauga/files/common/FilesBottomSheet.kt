@@ -20,7 +20,7 @@ fun FilesBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var generation by remember { mutableIntStateOf(0) }
-    // PvotBottomSheet 1.0.0 leaves an invisible window if its hide is interrupted, so remount it.
+    // PvotBottomSheet 1.2.0 leaves an invisible window if its hide is interrupted; remount it.
     key(generation) {
         PvotBottomSheet(
             visible = visible,
