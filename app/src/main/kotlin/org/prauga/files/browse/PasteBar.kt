@@ -19,8 +19,14 @@ import org.prauga.files.R
 import org.prauga.files.core.model.TransferKind
 
 @Composable
-fun PasteBar(clipboard: Clipboard, canPaste: Boolean, onPaste: () -> Unit, onCancel: () -> Unit) {
-    PvotCapsule {
+fun PasteBar(
+    clipboard: Clipboard,
+    canPaste: Boolean,
+    onPaste: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PvotCapsule(modifier = modifier) {
         Text(
             pluralStringResource(
                 if (clipboard.kind == TransferKind.Copy) R.plurals.paste_copy_count

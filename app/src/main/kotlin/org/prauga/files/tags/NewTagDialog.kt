@@ -40,12 +40,18 @@ import org.prauga.files.core.model.Tag
 import org.prauga.files.core.model.TagColor
 
 @Composable
-fun NewTagDialog(visible: Boolean, onCreate: (Tag) -> Unit, onDismiss: () -> Unit) {
+fun NewTagDialog(
+    visible: Boolean,
+    onCreate: (Tag) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var name by rememberSaveable(visible) { mutableStateOf("") }
     var color by rememberSaveable(visible) { mutableStateOf(TagColor.Blue) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(visible) { if (visible) focus.requestFocus() }
     PvotDialog(
+        modifier = modifier,
         visible = visible,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.tag_new),

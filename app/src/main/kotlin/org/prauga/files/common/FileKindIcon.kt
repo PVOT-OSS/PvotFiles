@@ -17,13 +17,13 @@ import org.prauga.files.R
 import org.prauga.files.core.model.FileKind
 
 @Composable
-fun FileKindIcon(name: String, size: Dp? = null) {
+fun FileKindIcon(name: String, modifier: Modifier = Modifier, size: Dp? = null) {
     val kind = FileKind.of(name)
     val tint = kind.colorRes?.let { colorResource(it) } ?: MaterialTheme.colorScheme.primary
     Icon(
         painterResource(kind.iconRes),
         contentDescription = null,
-        modifier = if (size != null) Modifier.size(size) else Modifier,
+        modifier = if (size != null) modifier.size(size) else modifier,
         tint = tint,
     )
 }

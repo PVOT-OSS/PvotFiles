@@ -33,12 +33,14 @@ fun NameDialog(
     initialName: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var name by rememberSaveable(visible, initialName) { mutableStateOf(initialName) }
     val valid = FileNames.isValid(name)
     val focus = remember { FocusRequester() }
     LaunchedEffect(visible) { if (visible) focus.requestFocus() }
     PvotDialog(
+        modifier = modifier,
         visible = visible,
         onDismissRequest = onDismiss,
         title = title,

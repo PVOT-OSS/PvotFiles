@@ -27,8 +27,10 @@ fun ViewOptionsSheet(
     options: DisplayOptions,
     onDismiss: () -> Unit,
     onEvent: (BrowseEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FilesBottomSheet(
+        modifier = modifier,
         visible = visible,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.options_title),

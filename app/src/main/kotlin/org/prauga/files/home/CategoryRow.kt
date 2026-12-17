@@ -32,11 +32,12 @@ fun CategoryRow(
     color: Color,
     trackColor: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     PvotListRow(
         title = { Text(stringResource(usage.category.labelRes)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         supportingText = {
             Column(verticalArrangement = Arrangement.spacedBy(PvotSpacing.XS)) {
                 Text(

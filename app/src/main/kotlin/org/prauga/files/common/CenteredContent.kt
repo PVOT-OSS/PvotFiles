@@ -12,9 +12,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 
 @Composable
-fun CenteredContent(padding: PaddingValues, content: @Composable () -> Unit) {
+fun CenteredContent(
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     Box(
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+        modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
         contentAlignment = Alignment.Center,
     ) {
         content()

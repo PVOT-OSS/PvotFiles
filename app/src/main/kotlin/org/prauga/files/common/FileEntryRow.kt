@@ -74,10 +74,11 @@ fun FileEntryRow(
 }
 
 @Composable
-fun SelectedMark() {
+fun SelectedMark(modifier: Modifier = Modifier) {
     Icon(
         painterResource(R.drawable.ic_check),
         contentDescription = stringResource(R.string.entry_selected),
+        modifier = modifier,
         tint = MaterialTheme.colorScheme.primary,
     )
 }

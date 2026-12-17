@@ -30,6 +30,7 @@ fun TagPickerSheet(
     title: String?,
     snackbar: SnackbarHostState,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: TagPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -39,7 +40,12 @@ fun TagPickerSheet(
     LaunchedEffect(viewModel) {
         viewModel.failures.collect { snackbar.showSnackbar(messages.getValue(it)) }
     }
-    FilesBottomSheet(visible = paths.isNotEmpty(), onDismissRequest = onDismiss, title = title) {
+    FilesBottomSheet(
+        visible = paths.isNotEmpty(),
+        onDismissRequest = onDismiss,
+        title = title,
+        modifier = modifier,
+    ) {
         state.tags.forEach { tag ->
             val selected = tag.name in state.selected
             PvotListRow(

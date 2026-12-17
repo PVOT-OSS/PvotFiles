@@ -70,7 +70,7 @@ fun FileEntryTile(
                     SelectedMark()
                 }
             entry is FileEntry.File ->
-                FileThumbnail(entry, TileIconSize) { FileKindIcon(entry.name, TileIconSize) }
+                FileThumbnail(entry, TileIconSize) { FileKindIcon(entry.name, size = TileIconSize) }
             else -> icon()
         }
         Text(

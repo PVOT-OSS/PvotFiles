@@ -23,10 +23,15 @@ import org.prauga.files.R
 import org.prauga.files.common.FileKindIcon
 
 @Composable
-fun ArchiveContent(content: ViewerContent.Archive, padding: PaddingValues, onExtract: () -> Unit) {
+fun ArchiveContent(
+    content: ViewerContent.Archive,
+    padding: PaddingValues,
+    onExtract: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     PvotScreen(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
     ) {
         item {
