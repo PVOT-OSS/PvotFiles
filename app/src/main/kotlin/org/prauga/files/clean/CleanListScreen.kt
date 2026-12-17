@@ -5,8 +5,10 @@ package org.prauga.files.clean
 
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -38,6 +40,7 @@ import com.prauga.pvot.designsystem.components.list.PvotListGroup
 import com.prauga.pvot.designsystem.navigation.PvotTopBar
 import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import com.prauga.pvot.designsystem.navigation.rememberPvotTopBarCompact
+import kotlinx.coroutines.flow.Flow
 import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
 import org.prauga.files.common.FileEntryRow
@@ -51,6 +54,7 @@ fun CleanListScreen(
     category: CleanCategory,
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: CleanListViewModel =
         hiltViewModel<CleanListViewModel, CleanListViewModel.Factory>(
             key = "clean:${category.name}"
@@ -63,11 +67,67 @@ fun CleanListScreen(
     BackHandler(onBack = onBack)
     val snackbar = remember { SnackbarHostState() }
     val launcher = rememberFileLauncher(snackbar)
+    CleanListEffects(viewModel.effects, snackbar, onEvent)
+    var actionsPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val entries = (state.groups as? UiState.Success)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    PvotScreenScaffold(
+        modifier = modifier,
+        topBar = {
+            CleanListTopBar(
+                title = stringResource(category.titleRes),
+                listState = listState,
+                canSelectAll = entries.isNotEmpty(),
+                onBack = onBack,
+                onSelectAll = {
+                    onEvent(
+                        if (state.selection.isEmpty()) CleanListEvent.SelectAll
+                        else CleanListEvent.ClearSelection
+                    )
+                },
+            )
+        },
+        bottomBar = bottomBar,
+        snackbarHost = { PvotSnackbarHost(snackbar) },
+        floatingAction = {
+            if (state.selection.isNotEmpty()) {
+                MoveSelectionButton(
+                    count = state.selection.size,
+                    bytes = state.selectedBytes,
+                    onClick = { onEvent(CleanListEvent.DeleteSelection) },
+                )
+            }
+        },
+        overlay = {
+            EntryActionsSheets(
+                entries.flatten().firstOrNull { it.path == actionsPath },
+                launcher,
+                onDismiss = { actionsPath = null },
+            )
+        },
+    ) { padding ->
+        CleanListContent(
+            state = state,
+            category = category,
+            padding = padding,
+            listState = listState,
+            onEvent = onEvent,
+            onMore = { actionsPath = it.path },
+        )
+    }
+}
+
+@Composable
+private fun CleanListEffects(
+    effects: Flow<CleanListEffect>,
+    snackbar: SnackbarHostState,
+    onEvent: (CleanListEvent) -> Unit,
+) {
     val resources = LocalResources.current
     val undo = stringResource(R.string.undo)
     val failed = stringResource(R.string.operation_failed)
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
             when (effect) {
                 is CleanListEffect.Trashed -> {
                     val message =
@@ -87,98 +147,90 @@ fun CleanListScreen(
             }
         }
     }
-    var actionsPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val entries = (state.groups as? UiState.Success)?.data.orEmpty()
-    val listState = rememberLazyListState()
-    val context = LocalContext.current
-    PvotScreenScaffold(
-        topBar = {
-            PvotTopBar(
-                title = stringResource(category.titleRes),
-                onBack = onBack,
-                compact = rememberPvotTopBarCompact(listState),
-            ) {
-                if (entries.isNotEmpty()) {
-                    PvotTopBarAction(
-                        painterResource(R.drawable.ic_select_all),
-                        stringResource(R.string.select_all),
-                        onClick = {
-                            onEvent(
-                                if (state.selection.isEmpty()) CleanListEvent.SelectAll
-                                else CleanListEvent.ClearSelection
-                            )
-                        },
-                    )
-                }
-            }
-        },
-        bottomBar = bottomBar,
-        snackbarHost = { PvotSnackbarHost(snackbar) },
-        floatingAction = {
-            if (state.selection.isNotEmpty()) {
-                PvotButton(
-                    text =
-                        pluralStringResource(
-                            R.plurals.clean_move,
-                            state.selection.size,
-                            state.selection.size,
-                            Formatter.formatShortFileSize(context, state.selectedBytes),
-                        ),
-                    onClick = { onEvent(CleanListEvent.DeleteSelection) },
+}
+
+@Composable
+private fun CleanListTopBar(
+    title: String,
+    listState: LazyListState,
+    canSelectAll: Boolean,
+    onBack: () -> Unit,
+    onSelectAll: () -> Unit,
+) {
+    PvotTopBar(title = title, onBack = onBack, compact = rememberPvotTopBarCompact(listState)) {
+        if (canSelectAll) {
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_select_all),
+                stringResource(R.string.select_all),
+                onClick = onSelectAll,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoveSelectionButton(count: Int, bytes: Long, onClick: () -> Unit) {
+    PvotButton(
+        text =
+            pluralStringResource(
+                R.plurals.clean_move,
+                count,
+                count,
+                Formatter.formatShortFileSize(LocalContext.current, bytes),
+            ),
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun CleanListContent(
+    state: CleanListUiState,
+    category: CleanCategory,
+    padding: PaddingValues,
+    listState: LazyListState,
+    onEvent: (CleanListEvent) -> Unit,
+    onMore: (FileEntry) -> Unit,
+) {
+    when (val loaded = state.groups) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.clean_error_title),
+                    message = stringResource(R.string.clean_error_message),
+                    onRetry = { onEvent(CleanListEvent.Refresh) },
                 )
             }
-        },
-        overlay = {
-            EntryActionsSheets(
-                entries.flatten().firstOrNull { it.path == actionsPath },
-                launcher,
-                onDismiss = { actionsPath = null },
-            )
-        },
-    ) { padding ->
-        when (val loaded = state.groups) {
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
+        is UiState.Success ->
+            if (loaded.data.isEmpty()) {
                 CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.clean_error_title),
-                        message = stringResource(R.string.clean_error_message),
-                        onRetry = { onEvent(CleanListEvent.Refresh) },
-                    )
+                    PvotEmptyContent(stringResource(R.string.clean_nothing))
                 }
-            is UiState.Success ->
-                if (loaded.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.clean_nothing))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        loaded.data.forEach { group ->
-                            item {
-                                PvotListGroup(
-                                    Modifier.fillMaxWidth(),
-                                    title =
-                                        if (category == CleanCategory.Duplicates) group.first().name
-                                        else null,
-                                ) {
-                                    group.forEach { entry ->
-                                        item {
-                                            Row(entry, entry.path in state.selection, onEvent) {
-                                                actionsPath = it.path
-                                            }
-                                        }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    loaded.data.forEach { group ->
+                        item {
+                            PvotListGroup(
+                                Modifier.fillMaxWidth(),
+                                title =
+                                    if (category == CleanCategory.Duplicates) group.first().name
+                                    else null,
+                            ) {
+                                group.forEach { entry ->
+                                    item {
+                                        Row(entry, entry.path in state.selection, onEvent, onMore)
                                     }
                                 }
                             }
                         }
                     }
                 }
-        }
+            }
     }
 }
 

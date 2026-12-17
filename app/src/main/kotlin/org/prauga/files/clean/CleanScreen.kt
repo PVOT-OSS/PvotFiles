@@ -9,8 +9,10 @@ import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ fun CleanScreen(
     onOpenCategory: (CleanCategory) -> Unit,
     onOpenUnusedApps: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: CleanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -69,6 +72,7 @@ fun CleanScreen(
         }
     val listState = rememberLazyListState()
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
             PvotTopBar(
                 title = stringResource(R.string.clean_title),
@@ -77,79 +81,99 @@ fun CleanScreen(
         },
         bottomBar = bottomBar,
     ) { padding ->
-        PvotScreen(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-        ) {
-            when (val loaded = state) {
-                UiState.Loading -> item { PvotLoadingContent() }
-                is UiState.Error ->
-                    item {
-                        PvotErrorContent(
-                            title = stringResource(R.string.clean_error_title),
-                            message = stringResource(R.string.clean_error_message),
-                            onRetry = { viewModel.onEvent(CleanEvent.Refresh) },
+        CleanContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            hasUsageAccess = hasUsageAccess,
+            onOpenCategory = onOpenCategory,
+            onRetry = { viewModel.onEvent(CleanEvent.Refresh) },
+            onUnusedApps = {
+                if (hasUsageAccess) {
+                    onOpenUnusedApps()
+                } else {
+                    usageAccess.launch(
+                        Intent(
+                            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                            "package:${context.packageName}".toUri(),
                         )
-                    }
-                is UiState.Success ->
-                    item {
-                        PvotListGroup(Modifier.fillMaxWidth()) {
-                            loaded.data.forEach { summary ->
-                                item { SummaryRow(summary) { onOpenCategory(summary.category) } }
-                            }
+                    )
+                }
+            },
+            onClearCaches = { clearCaches.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE)) },
+        )
+    }
+}
+
+@Composable
+private fun CleanContent(
+    state: UiState<List<CleanSummary>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    hasUsageAccess: Boolean,
+    onOpenCategory: (CleanCategory) -> Unit,
+    onRetry: () -> Unit,
+    onUnusedApps: () -> Unit,
+    onClearCaches: () -> Unit,
+) {
+    PvotScreen(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+    ) {
+        when (state) {
+            UiState.Loading -> item { PvotLoadingContent() }
+            is UiState.Error ->
+                item {
+                    PvotErrorContent(
+                        title = stringResource(R.string.clean_error_title),
+                        message = stringResource(R.string.clean_error_message),
+                        onRetry = onRetry,
+                    )
+                }
+            is UiState.Success ->
+                item {
+                    PvotListGroup(Modifier.fillMaxWidth()) {
+                        state.data.forEach { summary ->
+                            item { SummaryRow(summary) { onOpenCategory(summary.category) } }
                         }
                     }
-            }
-            item {
-                PvotListGroup(Modifier.fillMaxWidth()) {
-                    item {
-                        PvotListRow(
-                            title = stringResource(R.string.clean_unused_apps),
-                            modifier = Modifier.fillMaxWidth(),
-                            supportingText =
-                                stringResource(
-                                    if (hasUsageAccess) R.string.clean_unused_apps_details
-                                    else R.string.clean_usage_access
-                                ),
-                            leading = {
-                                Icon(
-                                    painterResource(R.drawable.ic_android),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                if (hasUsageAccess) {
-                                    onOpenUnusedApps()
-                                } else {
-                                    usageAccess.launch(
-                                        Intent(
-                                            Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                                            "package:${context.packageName}".toUri(),
-                                        )
-                                    )
-                                }
-                            },
-                        )
-                    }
-                    item {
-                        PvotListRow(
-                            title = stringResource(R.string.clean_caches),
-                            modifier = Modifier.fillMaxWidth(),
-                            supportingText = stringResource(R.string.clean_caches_details),
-                            leading = {
-                                Icon(
-                                    painterResource(R.drawable.ic_clean),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                clearCaches.launch(Intent(StorageManager.ACTION_CLEAR_APP_CACHE))
-                            },
-                        )
-                    }
                 }
-            }
+        }
+        item { ToolsGroup(hasUsageAccess, onUnusedApps, onClearCaches) }
+    }
+}
+
+@Composable
+private fun ToolsGroup(
+    hasUsageAccess: Boolean,
+    onUnusedApps: () -> Unit,
+    onClearCaches: () -> Unit,
+) {
+    PvotListGroup(Modifier.fillMaxWidth()) {
+        item {
+            PvotListRow(
+                title = stringResource(R.string.clean_unused_apps),
+                modifier = Modifier.fillMaxWidth(),
+                supportingText =
+                    stringResource(
+                        if (hasUsageAccess) R.string.clean_unused_apps_details
+                        else R.string.clean_usage_access
+                    ),
+                leading = {
+                    Icon(painterResource(R.drawable.ic_android), contentDescription = null)
+                },
+                onClick = onUnusedApps,
+            )
+        }
+        item {
+            PvotListRow(
+                title = stringResource(R.string.clean_caches),
+                modifier = Modifier.fillMaxWidth(),
+                supportingText = stringResource(R.string.clean_caches_details),
+                leading = { Icon(painterResource(R.drawable.ic_clean), contentDescription = null) },
+                onClick = onClearCaches,
+            )
         }
     }
 }

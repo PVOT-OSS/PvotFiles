@@ -11,9 +11,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import org.prauga.files.core.model.UnusedApp
 fun UnusedAppsScreen(
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: UnusedAppsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -62,6 +65,7 @@ fun UnusedAppsScreen(
         }
     val listState = rememberLazyListState()
     PvotScreenScaffold(
+        modifier = modifier,
         topBar = {
             PvotTopBar(
                 title = stringResource(R.string.clean_unused_apps),
@@ -71,51 +75,63 @@ fun UnusedAppsScreen(
         },
         bottomBar = bottomBar,
     ) { padding ->
-        when (val loaded = state) {
-            null ->
+        UnusedAppsContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            loadIcon = viewModel::icon,
+            onRetry = viewModel::refresh,
+            onUninstall = { app ->
+                uninstall.launch(Intent(Intent.ACTION_DELETE, "package:${app.packageName}".toUri()))
+            },
+        )
+    }
+}
+
+@Composable
+private fun UnusedAppsContent(
+    state: UiState<List<UnusedApp>>?,
+    padding: PaddingValues,
+    listState: LazyListState,
+    loadIcon: suspend (String, Int) -> Bitmap?,
+    onRetry: () -> Unit,
+    onUninstall: (UnusedApp) -> Unit,
+) {
+    when (state) {
+        null ->
+            CenteredContent(padding) {
+                PvotEmptyContent(stringResource(R.string.clean_usage_access))
+            }
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.clean_error_title),
+                    message = stringResource(R.string.clean_error_message),
+                    onRetry = onRetry,
+                )
+            }
+        is UiState.Success ->
+            if (state.data.isEmpty()) {
                 CenteredContent(padding) {
-                    PvotEmptyContent(stringResource(R.string.clean_usage_access))
+                    PvotEmptyContent(stringResource(R.string.clean_no_unused_apps))
                 }
-            UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is UiState.Error ->
-                CenteredContent(padding) {
-                    PvotErrorContent(
-                        title = stringResource(R.string.clean_error_title),
-                        message = stringResource(R.string.clean_error_message),
-                        onRetry = viewModel::refresh,
-                    )
-                }
-            is UiState.Success ->
-                if (loaded.data.isEmpty()) {
-                    CenteredContent(padding) {
-                        PvotEmptyContent(stringResource(R.string.clean_no_unused_apps))
-                    }
-                } else {
-                    PvotScreen(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding =
-                            PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
-                    ) {
-                        item {
-                            PvotListGroup(Modifier.fillMaxWidth()) {
-                                loaded.data.forEach { app ->
-                                    item {
-                                        AppRow(app, viewModel::icon) {
-                                            uninstall.launch(
-                                                Intent(
-                                                    Intent.ACTION_DELETE,
-                                                    "package:${app.packageName}".toUri(),
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    item {
+                        PvotListGroup(Modifier.fillMaxWidth()) {
+                            state.data.forEach { app ->
+                                item { AppRow(app, loadIcon) { onUninstall(app) } }
                             }
                         }
                     }
                 }
-        }
+            }
     }
 }
 
