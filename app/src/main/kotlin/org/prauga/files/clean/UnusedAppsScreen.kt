@@ -4,6 +4,7 @@
 package org.prauga.files.clean
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -121,7 +122,7 @@ fun UnusedAppsScreen(
 @Composable
 private fun AppRow(
     app: UnusedApp,
-    loadIcon: suspend (String, Int) -> android.graphics.Bitmap?,
+    loadIcon: suspend (String, Int) -> Bitmap?,
     onUninstall: () -> Unit,
 ) {
     val context = LocalContext.current

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -148,7 +149,7 @@ fun ViewerScreen(onClose: () -> Unit, viewModel: ViewerViewModel = hiltViewModel
 @Composable
 private fun ImagePager(
     paths: List<String>,
-    pager: androidx.compose.foundation.pager.PagerState,
+    pager: PagerState,
     padding: PaddingValues,
     load: suspend (String, Int) -> Bitmap?,
 ) {

@@ -4,6 +4,7 @@
 package org.prauga.files.info
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -128,7 +129,7 @@ private fun Row(title: String, value: String?, onClick: (() -> Unit)? = null) {
     )
 }
 
-private fun dateTime(context: android.content.Context, millis: Long): String =
+private fun dateTime(context: Context, millis: Long): String =
     DateUtils.formatDateTime(
         context,
         millis,
