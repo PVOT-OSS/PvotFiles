@@ -8,11 +8,13 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,6 +67,7 @@ import com.prauga.pvot.designsystem.navigation.PvotTopBarAction
 import com.prauga.pvot.designsystem.navigation.rememberPvotTopBarCompact
 import com.prauga.pvot.designsystem.theme.PvotSpacing
 import java.io.File
+import kotlinx.coroutines.flow.Flow
 import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
 import org.prauga.files.common.FileKindIcon
@@ -77,6 +80,7 @@ import org.prauga.files.core.model.SafeItem
 fun SafeFolderScreen(
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: SafeFolderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -87,14 +91,68 @@ fun SafeFolderScreen(
     DisposableEffect(viewModel) { onDispose { onEvent(SafeEvent.Lock) } }
     val snackbar = remember { SnackbarHostState() }
     val launcher = rememberFileLauncher(snackbar)
+    SafeEffects(viewModel.effects, snackbar, onOpenFile = launcher::open)
+    var actionsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val items = ((state as? SafeUiState.Unlocked)?.items as? UiState.Success)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    PvotScreenScaffold(
+        modifier = modifier,
+        topBar = {
+            SafeTopBar(listState, unlocked = state is SafeUiState.Unlocked, onBack = onBack) {
+                onEvent(SafeEvent.Lock)
+            }
+        },
+        bottomBar = bottomBar,
+        snackbarHost = { PvotSnackbarHost(snackbar) },
+        overlay = {
+            SafeItemSheet(
+                target = items.firstOrNull { it.id == actionsId },
+                onDismiss = { actionsId = null },
+                onMoveOut = {
+                    actionsId = null
+                    onEvent(SafeEvent.MoveOut(it.id))
+                },
+                onDelete = {
+                    actionsId = null
+                    confirmDeleteId = it.id
+                },
+            )
+            val deleting = items.firstOrNull { it.id == confirmDeleteId }
+            DeleteSafeItemDialog(
+                item = deleting,
+                onDismiss = { confirmDeleteId = null },
+                onConfirm = {
+                    deleting?.let { onEvent(SafeEvent.Delete(it.id)) }
+                    confirmDeleteId = null
+                },
+            )
+        },
+    ) { padding ->
+        SafeContent(
+            state = state,
+            padding = padding,
+            listState = listState,
+            onEvent = onEvent,
+            onMore = { actionsId = it.id },
+        )
+    }
+}
+
+@Composable
+private fun SafeEffects(
+    effects: Flow<SafeEffect>,
+    snackbar: SnackbarHostState,
+    onOpenFile: (FileEntry.File) -> Unit,
+) {
     val failed = stringResource(R.string.operation_failed)
     val movedOut = stringResource(R.string.safe_moved_out)
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
             when (effect) {
                 is SafeEffect.OpenFile -> {
                     val file = File(effect.path)
-                    launcher.open(
+                    onOpenFile(
                         FileEntry.File(
                             file.path,
                             file.name,
@@ -108,166 +166,178 @@ fun SafeFolderScreen(
             }
         }
     }
-    var actionsId by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    val items = ((state as? SafeUiState.Unlocked)?.items as? UiState.Success)?.data.orEmpty()
-    val listState = rememberLazyListState()
-    PvotScreenScaffold(
-        topBar = {
-            PvotTopBar(
-                title = stringResource(R.string.safe_title),
-                onBack = onBack,
-                compact = rememberPvotTopBarCompact(listState),
-            ) {
-                if (state is SafeUiState.Unlocked) {
-                    PvotTopBarAction(
-                        painterResource(R.drawable.ic_lock),
-                        stringResource(R.string.safe_lock),
-                        onClick = { onEvent(SafeEvent.Lock) },
-                    )
+}
+
+@Composable
+private fun SafeTopBar(
+    listState: LazyListState,
+    unlocked: Boolean,
+    onBack: () -> Unit,
+    onLock: () -> Unit,
+) {
+    PvotTopBar(
+        title = stringResource(R.string.safe_title),
+        onBack = onBack,
+        compact = rememberPvotTopBarCompact(listState),
+    ) {
+        if (unlocked) {
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_lock),
+                stringResource(R.string.safe_lock),
+                onClick = onLock,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SafeItemSheet(
+    target: SafeItem?,
+    onDismiss: () -> Unit,
+    onMoveOut: (SafeItem) -> Unit,
+    onDelete: (SafeItem) -> Unit,
+) {
+    FilesBottomSheet(visible = target != null, onDismissRequest = onDismiss, title = target?.name) {
+        if (target != null) {
+            PvotSheetItem(
+                title = stringResource(R.string.safe_move_out),
+                onClick = { onMoveOut(target) },
+                icon = { Icon(painterResource(R.drawable.ic_move), contentDescription = null) },
+            )
+            PvotSheetItem(
+                title = stringResource(R.string.trash_delete_forever),
+                onClick = { onDelete(target) },
+                icon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeleteSafeItemDialog(item: SafeItem?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    PvotDialog(
+        visible = item != null,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.safe_delete_title, item?.name.orEmpty()),
+        message = stringResource(R.string.safe_delete_message),
+        destructive = true,
+    ) {
+        PvotDialogAction(label = stringResource(R.string.trash_delete_forever), onClick = onConfirm)
+    }
+}
+
+@Composable
+private fun SafeContent(
+    state: SafeUiState,
+    padding: PaddingValues,
+    listState: LazyListState,
+    onEvent: (SafeEvent) -> Unit,
+    onMore: (SafeItem) -> Unit,
+) {
+    when (state) {
+        SafeUiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is SafeUiState.Setup ->
+            CenteredContent(padding) {
+                PinForm(
+                    title = stringResource(R.string.safe_setup_title),
+                    message =
+                        when {
+                            state.mismatch -> stringResource(R.string.safe_pin_mismatch)
+                            state.tooShort -> stringResource(R.string.safe_pin_too_short)
+                            else -> stringResource(R.string.safe_setup_message)
+                        },
+                    confirm = true,
+                    action = stringResource(R.string.safe_setup_action),
+                ) { pin, confirmation ->
+                    onEvent(SafeEvent.CreatePin(pin, confirmation))
                 }
             }
-        },
-        bottomBar = bottomBar,
-        snackbarHost = { PvotSnackbarHost(snackbar) },
-        overlay = {
-            val target = items.firstOrNull { it.id == actionsId }
-            FilesBottomSheet(
-                visible = target != null,
-                onDismissRequest = { actionsId = null },
-                title = target?.name,
-            ) {
-                if (target != null) {
-                    PvotSheetItem(
-                        title = stringResource(R.string.safe_move_out),
-                        onClick = {
-                            actionsId = null
-                            onEvent(SafeEvent.MoveOut(target.id))
-                        },
-                        icon = {
-                            Icon(painterResource(R.drawable.ic_move), contentDescription = null)
-                        },
-                    )
-                    PvotSheetItem(
-                        title = stringResource(R.string.trash_delete_forever),
-                        onClick = {
-                            actionsId = null
-                            confirmDeleteId = target.id
-                        },
-                        icon = {
-                            Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
-                        },
-                    )
+        is SafeUiState.Locked ->
+            CenteredContent(padding) {
+                PinForm(
+                    title = stringResource(R.string.safe_locked_title),
+                    message = lockedMessage(state),
+                    confirm = false,
+                    action = stringResource(R.string.safe_unlock),
+                ) { pin, _ ->
+                    onEvent(SafeEvent.Unlock(pin))
                 }
             }
-            val deleting = items.firstOrNull { it.id == confirmDeleteId }
-            PvotDialog(
-                visible = deleting != null,
-                onDismissRequest = { confirmDeleteId = null },
-                title = stringResource(R.string.safe_delete_title, deleting?.name.orEmpty()),
-                message = stringResource(R.string.safe_delete_message),
-                destructive = true,
-            ) {
-                PvotDialogAction(
-                    label = stringResource(R.string.trash_delete_forever),
-                    onClick = {
-                        deleting?.let { onEvent(SafeEvent.Delete(it.id)) }
-                        confirmDeleteId = null
-                    },
+        is SafeUiState.Unlocked ->
+            UnlockedContent(
+                items = state.items,
+                padding = padding,
+                listState = listState,
+                onRetry = { onEvent(SafeEvent.Lock) },
+                onOpen = { onEvent(SafeEvent.Open(it.id)) },
+                onMore = onMore,
+            )
+    }
+}
+
+@Composable
+private fun lockedMessage(state: SafeUiState.Locked): String {
+    val context = LocalContext.current
+    return when {
+        state.lockedUntilMillis != null ->
+            stringResource(
+                R.string.safe_locked_out,
+                DateUtils.formatDateTime(
+                    context,
+                    state.lockedUntilMillis,
+                    DateUtils.FORMAT_SHOW_TIME,
+                ),
+            )
+        state.attemptsLeft != null ->
+            pluralStringResource(R.plurals.safe_wrong_pin, state.attemptsLeft, state.attemptsLeft)
+        else -> stringResource(R.string.safe_locked_message)
+    }
+}
+
+@Composable
+private fun UnlockedContent(
+    items: UiState<List<SafeItem>>,
+    padding: PaddingValues,
+    listState: LazyListState,
+    onRetry: () -> Unit,
+    onOpen: (SafeItem) -> Unit,
+    onMore: (SafeItem) -> Unit,
+) {
+    when (items) {
+        UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
+        is UiState.Error ->
+            CenteredContent(padding) {
+                PvotErrorContent(
+                    title = stringResource(R.string.safe_error_title),
+                    message = stringResource(R.string.safe_error_message),
+                    onRetry = onRetry,
                 )
             }
-        },
-    ) { padding ->
-        when (val current = state) {
-            SafeUiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-            is SafeUiState.Setup ->
-                CenteredContent(padding) {
-                    PinForm(
-                        title = stringResource(R.string.safe_setup_title),
-                        message =
-                            when {
-                                current.mismatch -> stringResource(R.string.safe_pin_mismatch)
-                                current.tooShort -> stringResource(R.string.safe_pin_too_short)
-                                else -> stringResource(R.string.safe_setup_message)
-                            },
-                        confirm = true,
-                        action = stringResource(R.string.safe_setup_action),
-                    ) { pin, confirmation ->
-                        onEvent(SafeEvent.CreatePin(pin, confirmation))
-                    }
-                }
-            is SafeUiState.Locked ->
-                CenteredContent(padding) {
-                    val context = LocalContext.current
-                    PinForm(
-                        title = stringResource(R.string.safe_locked_title),
-                        message =
-                            when {
-                                current.lockedUntilMillis != null ->
-                                    stringResource(
-                                        R.string.safe_locked_out,
-                                        DateUtils.formatDateTime(
-                                            context,
-                                            current.lockedUntilMillis,
-                                            DateUtils.FORMAT_SHOW_TIME,
-                                        ),
-                                    )
-                                current.attemptsLeft != null ->
-                                    pluralStringResource(
-                                        R.plurals.safe_wrong_pin,
-                                        current.attemptsLeft,
-                                        current.attemptsLeft,
-                                    )
-                                else -> stringResource(R.string.safe_locked_message)
-                            },
-                        confirm = false,
-                        action = stringResource(R.string.safe_unlock),
-                    ) { pin, _ ->
-                        onEvent(SafeEvent.Unlock(pin))
-                    }
-                }
-            is SafeUiState.Unlocked ->
-                when (val loaded = current.items) {
-                    UiState.Loading -> CenteredContent(padding) { PvotLoadingContent() }
-                    is UiState.Error ->
-                        CenteredContent(padding) {
-                            PvotErrorContent(
-                                title = stringResource(R.string.safe_error_title),
-                                message = stringResource(R.string.safe_error_message),
-                                onRetry = { onEvent(SafeEvent.Lock) },
-                            )
-                        }
-                    is UiState.Success ->
-                        if (loaded.data.isEmpty()) {
-                            CenteredContent(padding) {
-                                PvotEmptyContent(stringResource(R.string.safe_empty))
-                            }
-                        } else {
-                            PvotScreen(
-                                modifier = Modifier.fillMaxSize(),
-                                state = listState,
-                                contentPadding =
-                                    PvotScreenDefaults.contentPadding(
-                                        top = padding.calculateTopPadding()
-                                    ),
-                            ) {
+        is UiState.Success ->
+            if (items.data.isEmpty()) {
+                CenteredContent(padding) { PvotEmptyContent(stringResource(R.string.safe_empty)) }
+            } else {
+                PvotScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding =
+                        PvotScreenDefaults.contentPadding(top = padding.calculateTopPadding()),
+                ) {
+                    item {
+                        PvotListGroup(Modifier.fillMaxWidth()) {
+                            items.data.forEach { item ->
                                 item {
-                                    PvotListGroup(Modifier.fillMaxWidth()) {
-                                        loaded.data.forEach { item ->
-                                            item {
-                                                ItemRow(
-                                                    item,
-                                                    onOpen = { onEvent(SafeEvent.Open(item.id)) },
-                                                    onMore = { actionsId = item.id },
-                                                )
-                                            }
-                                        }
-                                    }
+                                    ItemRow(
+                                        item,
+                                        onOpen = { onOpen(item) },
+                                        onMore = { onMore(item) },
+                                    )
                                 }
                             }
                         }
+                    }
                 }
-        }
+            }
     }
 }
 
