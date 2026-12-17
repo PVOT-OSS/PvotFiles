@@ -12,17 +12,3 @@ data class SearchFilters(
     val isDefault: Boolean
         get() = this == SearchFilters()
 }
-
-enum class ModifiedWithin(val days: Long?) {
-    Any(null),
-    Week(7),
-    Month(30),
-    Year(365),
-}
-
-enum class SizeRange(val minBytes: Long?, val maxBytes: Long?) {
-    Any(null, null),
-    Small(null, 1024L * 1024),
-    Medium(1024L * 1024, 100L * 1024 * 1024),
-    Large(100L * 1024 * 1024, null),
-}
