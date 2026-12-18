@@ -26,10 +26,15 @@ first start.
 
 ```sh
 ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
+./gradlew spotlessCheck detekt dependencyGuard :quality:konsist:test
 ```
 
+`./gradlew spotlessApply` formats the sources with ktfmt. After an intended dependency change,
+`./gradlew dependencyGuardBaseline` records the new release classpath in `app/dependencies`.
+
 Release builds are signed with Android Studio's *Generate Signed Bundle / APK*. To build PvotLib from
-source instead of its Maven repository, pass `-PpvotLibDir=/path/to/PvotLib`.
+source instead of its Maven repository, pass `-PpvotLibDir=/path/to/PvotLib`; dependencyGuard is
+skipped then.
 
 Store listing text and graphics are in `fastlane/metadata/android`, the F-Droid recipe in
 `fdroid/metadata`, and the privacy policy in [PrivacyPolicy.md](PrivacyPolicy.md).
