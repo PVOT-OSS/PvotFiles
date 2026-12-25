@@ -28,13 +28,15 @@ class FileLauncher(
     private val snackbar: SnackbarHostState,
     private val noAppMessage: String,
     private val unavailableMessage: String,
+    private val picker: FilePicker?,
+    private val wrongTypeMessage: String,
 ) {
     fun open(file: FileEntry.File) {
-        if (ViewerActivity.canView(file.name)) {
-            start(ViewerActivity.intent(context, file.path))
-            return
+        when {
+            picker != null -> if (!picker.pick(file)) tell(wrongTypeMessage)
+            ViewerActivity.canView(file.name) -> start(ViewerActivity.intent(context, file.path))
+            else -> viewIntent(file)?.let(::start)
         }
-        start(viewIntent(file) ?: return)
     }
 
     fun openWith(file: FileEntry.File) {
@@ -101,7 +103,7 @@ class FileLauncher(
     }
 }
 
-private fun mimeTypeOf(file: FileEntry.File): String =
+internal fun mimeTypeOf(file: FileEntry.File): String =
     MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(file.name.substringAfterLast('.', "").lowercase())
         ?: "application/octet-stream"
@@ -112,7 +114,9 @@ fun rememberFileLauncher(snackbar: SnackbarHostState): FileLauncher {
     val scope = rememberCoroutineScope()
     val noApp = stringResource(R.string.open_no_app)
     val unavailable = stringResource(R.string.open_unavailable)
-    return remember(context, scope, snackbar, noApp, unavailable) {
-        FileLauncher(context, scope, snackbar, noApp, unavailable)
+    val picker = context.filePicker()
+    val wrongType = stringResource(R.string.pick_wrong_type)
+    return remember(context, scope, snackbar, noApp, unavailable, picker, wrongType) {
+        FileLauncher(context, scope, snackbar, noApp, unavailable, picker, wrongType)
     }
 }

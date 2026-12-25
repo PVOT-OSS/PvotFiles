@@ -38,7 +38,10 @@ recovered. When you open one, a temporary decrypted copy is made in the app's ca
 when the Safe folder locks.
 
 When another app asks Files to open a file, Files may keep a temporary copy in its cache to show
-it. Files you share to Files are saved in your Downloads folder.
+it. Files you share to Files are saved in your Downloads folder. When another app asks you to
+pick a file with Files, only the file you pick is handed to that app, for reading.
+
+When you edit a text file, Files saves your changes to that same file.
 
 ## Permissions
 

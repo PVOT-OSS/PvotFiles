@@ -74,6 +74,8 @@
     <string name="browse_root_title">On my device</string>
     <string name="browse_empty">This folder is empty</string>
     <string name="open_no_app">No app on this phone can open this file</string>
+    <string name="pick_label">Files</string>
+    <string name="pick_wrong_type">The app that asked can\'t use this kind of file</string>
     <string name="open_unavailable">This file can\'t be opened from here</string>
     <string name="action_open_with">Open with</string>
     <string name="action_share">Share</string>
