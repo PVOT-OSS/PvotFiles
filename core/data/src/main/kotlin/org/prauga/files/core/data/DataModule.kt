@@ -71,6 +71,8 @@ internal abstract class DataModule {
 
     @Binds abstract fun previewRepository(repository: LocalPreviewRepository): PreviewRepository
 
+    @Binds abstract fun textFileRepository(repository: LocalTextFileRepository): TextFileRepository
+
     @Binds abstract fun cleanRepository(repository: LocalCleanRepository): CleanRepository
 
     @Binds
