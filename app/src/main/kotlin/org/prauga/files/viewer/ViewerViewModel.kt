@@ -132,7 +132,10 @@ constructor(
                         File(path).name,
                         video = false,
                     )
-                else -> previews.text(path)?.let { ViewerContent.Text(path, it) }
+                else ->
+                    previews.text(path)?.let {
+                        ViewerContent.Text(path, it, editable = !fromOtherApp)
+                    }
             }
         return content?.let { UiState.Success(it) } ?: UiState.Error(message = "")
     }

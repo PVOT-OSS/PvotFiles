@@ -4,6 +4,7 @@
 package org.prauga.files.viewer
 
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -66,6 +67,7 @@ import org.prauga.files.R
 import org.prauga.files.common.CenteredContent
 import org.prauga.files.common.rememberFileLauncher
 import org.prauga.files.core.model.FileEntry
+import org.prauga.files.editor.TextEditorActivity
 
 @Composable
 fun ViewerScreen(
@@ -82,6 +84,11 @@ fun ViewerScreen(
         rememberPagerState(initialPage = images?.startIndex ?: 0) { images?.paths?.size ?: 0 }
     val currentPath = currentPath(content, pager)
     ViewerEffects(viewModel.effects, snackbar)
+    val editor =
+        rememberLauncherForActivityResult(TextEditorActivity.Edit()) { changed ->
+            if (changed) viewModel.retry()
+        }
+    val editPath = (content as? ViewerContent.Text)?.takeIf { it.editable }?.path
     PvotScreenScaffold(
         modifier = modifier,
         topBar = {
@@ -93,6 +100,7 @@ fun ViewerScreen(
                 onClose = onClose,
                 onShare = launcher::share,
                 onOpenWith = launcher::openWith,
+                onEdit = editPath?.let { path -> { editor.launch(path) } },
             )
         },
         bottomBar = {},
@@ -141,8 +149,16 @@ private fun ViewerTopBar(
     onClose: () -> Unit,
     onShare: (FileEntry.File) -> Unit,
     onOpenWith: (FileEntry.File) -> Unit,
+    onEdit: (() -> Unit)?,
 ) {
     PvotTopBar(title = title, onBack = onClose, compact = true) {
+        if (onEdit != null) {
+            PvotTopBarAction(
+                painterResource(R.drawable.ic_rename),
+                stringResource(R.string.viewer_edit),
+                onClick = onEdit,
+            )
+        }
         if (currentPath != null) {
             val file = entryOf(currentPath)
             PvotTopBarAction(
