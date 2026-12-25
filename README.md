@@ -9,8 +9,8 @@ A file manager for Android, part of PVOT-OSS. It shows how your storage is used 
 
 - browse internal storage, SD cards, USB drives and folders other apps share;
 - select several files to share, delete, copy, move, tag or compress;
-- view photos, PDFs and text, and play video and music, in the app;
-- compress to ZIP and extract archives, with a preview first;
+- view photos, PDFs and text, edit text files, and play video and music, in the app;
+- compress to ZIP and extract ZIP, TAR and TAR.GZ archives, with a preview first;
 - clean up large files, duplicates, old screenshots and downloads, empty folders and unused apps;
 - search by name with type, date and size filters, or inside one folder;
 - keep private files in an encrypted, PIN-locked Safe folder;

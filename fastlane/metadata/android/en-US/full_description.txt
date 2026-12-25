@@ -3,8 +3,8 @@ Files shows what is on your phone's storage and helps you keep it tidy.
 • See how much space you use, split into photos, videos, audio, documents, apps and other files
 • Browse every folder, SD card and USB drive as a list or a grid, and folders other apps share
 • Select several files at once to share, delete, copy, move, tag or compress them
-• View photos, PDFs and text, and play videos and music, right in the app
-• Compress files to ZIP and extract archives, with a look inside first
+• View photos, PDFs and text, edit text files, and play videos and music, right in the app
+• Compress files to ZIP and extract ZIP, TAR and TAR.GZ archives, with a look inside first
 • Clean up: large files, duplicates, old screenshots, old downloads, empty folders and unused apps
 • Search by name with filters for type, date and size, or inside one folder
 • Keep private files in a Safe folder, encrypted and locked with a PIN
