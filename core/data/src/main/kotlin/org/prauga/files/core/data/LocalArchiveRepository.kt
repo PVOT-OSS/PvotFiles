@@ -9,6 +9,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.prauga.files.core.model.ArchiveEntry
+import org.prauga.files.core.model.ArchiveFormat
 import org.prauga.files.core.model.FileOperationResult
 
 internal class LocalArchiveRepository
@@ -46,6 +47,8 @@ constructor(
         withContext(dispatcher) {
             val archive = File(path)
             val parent = File(folder)
+            val format =
+                ArchiveFormat.of(archive.name) ?: return@withContext FileOperationResult.Failed
             if (!archive.isFile || !(parent.isDirectory || parent.mkdirs()))
                 return@withContext FileOperationResult.Failed
             val destination =
@@ -53,13 +56,17 @@ constructor(
                     parent,
                     TransferEngine.uniqueName(
                         parent,
-                        archive.nameWithoutExtension,
+                        format.baseName(archive.name),
                         isDirectory = true,
                     ),
                 )
             val created =
                 try {
-                    ZipArchiver.extract(archive, destination)
+                    when (format) {
+                        ArchiveFormat.Zip -> ZipArchiver.extract(archive, destination)
+                        ArchiveFormat.Tar -> TarArchiver.extract(archive, false, destination)
+                        ArchiveFormat.TarGz -> TarArchiver.extract(archive, true, destination)
+                    }
                 } catch (_: IOException) {
                     destination.deleteRecursively()
                     return@withContext FileOperationResult.Failed
@@ -74,8 +81,14 @@ constructor(
 
     override suspend fun entries(path: String): List<ArchiveEntry>? =
         withContext(dispatcher) {
+            val archive = File(path)
             try {
-                ZipArchiver.entries(File(path))
+                when (ArchiveFormat.of(archive.name)) {
+                    ArchiveFormat.Zip -> ZipArchiver.entries(archive)
+                    ArchiveFormat.Tar -> TarArchiver.entries(archive, gzip = false)
+                    ArchiveFormat.TarGz -> TarArchiver.entries(archive, gzip = true)
+                    null -> null
+                }
             } catch (_: IOException) {
                 null
             }
