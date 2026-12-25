@@ -14,6 +14,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.prauga.pvot.designsystem.components.PvotSheetItem
 import org.prauga.files.R
+import org.prauga.files.core.model.ArchiveFormat
 import org.prauga.files.core.model.FileEntry
 
 @Composable
@@ -48,7 +49,7 @@ fun FileActionsSheet(
                 onCompress,
                 onDismiss,
             )
-            if (target is FileEntry.File && target.name.endsWith(".zip", ignoreCase = true)) {
+            if (target is FileEntry.File && ArchiveFormat.of(target.name) != null) {
                 EntryAction(
                     R.string.action_extract,
                     R.drawable.ic_unarchive,

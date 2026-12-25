@@ -71,6 +71,8 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/gzip" />
             </intent-filter>
         </activity>
 

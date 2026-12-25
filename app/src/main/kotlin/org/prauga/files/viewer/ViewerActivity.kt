@@ -10,6 +10,7 @@ import android.os.Bundle
 import com.prauga.pvot.designsystem.platform.PvotBaseActivity
 import dagger.hilt.android.AndroidEntryPoint
 import org.prauga.files.FilesTheme
+import org.prauga.files.core.model.ArchiveFormat
 import org.prauga.files.core.model.FileKind
 
 @AndroidEntryPoint
@@ -39,8 +40,7 @@ class ViewerActivity : PvotBaseActivity() {
 
         fun canView(name: String): Boolean {
             val kind = FileKind.of(name)
-            return kind in supported &&
-                (kind != FileKind.Archive || name.endsWith(".zip", ignoreCase = true))
+            return kind in supported && (kind != FileKind.Archive || ArchiveFormat.of(name) != null)
         }
 
         fun intent(context: Context, path: String): Intent =
