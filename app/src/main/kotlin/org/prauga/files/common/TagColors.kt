@@ -24,8 +24,8 @@ fun TagColor.color(): Color =
         TagColor.Red -> MaterialTheme.colorScheme.error
         TagColor.Yellow -> PvotTheme.extendedColors.warning
         TagColor.Green -> PvotTheme.extendedColors.success
-        TagColor.Blue -> MaterialTheme.colorScheme.primary
-        TagColor.Purple -> MaterialTheme.colorScheme.tertiary
+        TagColor.Blue -> MaterialTheme.colorScheme.secondary
+        TagColor.Purple -> MaterialTheme.colorScheme.primary
         TagColor.Grey -> MaterialTheme.colorScheme.outline
     }
 
