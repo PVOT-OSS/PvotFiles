@@ -57,8 +57,17 @@ fun AppScaffold(
 @Composable
 private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onConsumeLaunch: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(AppTab.Home) }
+    var homeReset by rememberSaveable { mutableStateOf(0) }
     val tabStates = rememberSaveableStateHolder()
-    val navBar: @Composable () -> Unit = { AppNavBar(selected = tab, onSelect = { tab = it }) }
+    val navBar: @Composable () -> Unit = {
+        AppNavBar(
+            selected = tab,
+            onSelect = {
+                if (it == AppTab.Home) homeReset++
+                tab = it
+            },
+        )
+    }
     var browseTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var safeRequested by rememberSaveable { mutableStateOf(false) }
     var searchFolder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -82,6 +91,7 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onConsumeLaunc
         when (tab) {
             AppTab.Home ->
                 HomeTab(
+                    reset = homeReset,
                     onOpenDevice = { tab = AppTab.Browse },
                     onOpenFolder = {
                         browseTarget = it
@@ -132,6 +142,7 @@ private fun CleanTab(bottomBar: @Composable () -> Unit) {
 
 @Composable
 private fun HomeTab(
+    reset: Int,
     onOpenDevice: () -> Unit,
     onOpenFolder: (String) -> Unit,
     safeRequested: Boolean,
@@ -152,6 +163,17 @@ private fun HomeTab(
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     var locationUri by rememberSaveable { mutableStateOf<String?>(null) }
     var locationLabel by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(reset) {
+        if (reset > 0) {
+            category = null
+            trashOpen = false
+            safeOpen = false
+            tagOpen = null
+            settingsOpen = false
+            aboutOpen = false
+            locationUri = null
+        }
+    }
     val location = locationUri?.let { SavedLocation(it, locationLabel) }
     val open = category
     val tag = tagOpen
