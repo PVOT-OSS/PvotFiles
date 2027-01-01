@@ -20,16 +20,22 @@ constructor(
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
 ) : SearchRepository {
 
-    override suspend fun search(query: String, filters: SearchFilters): List<FileEntry.File>? =
+    override suspend fun search(query: String, filters: SearchFilters): List<FileEntry>? =
         withContext(dispatcher) {
+            val volumes = storage.volumes()
+            if (volumes.isEmpty()) return@withContext null
             val scope =
                 filters.folder?.let { folder ->
-                    val volume =
-                        storage.volumes().volumeOf(folder) ?: return@withContext emptyList()
+                    val volume = volumes.volumeOf(folder) ?: return@withContext emptyList()
                     SearchSelection.scopeOf(folder, volume.path, volume.mediaStoreName)
                 }
-            val selection = SearchSelection.of(query, filters, clock.instant().epochSecond, scope)
-            files.newestFirst(selection.selection, selection.arguments, LIMIT)
+            val nowSeconds = clock.instant().epochSecond
+            val selection = SearchSelection.of(query, filters, nowSeconds, scope)
+            val found =
+                files.newestFirst(selection.selection, selection.arguments, LIMIT) ?: emptyList()
+            val folders =
+                FolderSearch(volumes.map { it.path }).matching(query, filters, nowSeconds, LIMIT)
+            (found + folders).sortedByDescending { it.lastModifiedMillis }.take(LIMIT)
         }
 
     private companion object {

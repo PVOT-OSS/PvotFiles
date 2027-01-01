@@ -159,13 +159,13 @@ class SearchViewModelTest {
     }
 
     private class FakeSearchRepository(
-        private val results: Map<String, List<FileEntry.File>> = emptyMap(),
+        private val results: Map<String, List<FileEntry>> = emptyMap(),
         private val available: Boolean = true,
     ) : SearchRepository {
         val queries = mutableListOf<String>()
         val filters = mutableListOf<SearchFilters>()
 
-        override suspend fun search(query: String, filters: SearchFilters): List<FileEntry.File>? {
+        override suspend fun search(query: String, filters: SearchFilters): List<FileEntry>? {
             this.filters += filters
             queries += query
             return if (available) results[query].orEmpty() else null

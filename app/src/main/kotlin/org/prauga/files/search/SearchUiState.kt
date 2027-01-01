@@ -9,7 +9,7 @@ import org.prauga.files.core.model.SearchFilters
 
 data class SearchUiState(
     val query: String,
-    val results: UiState<List<FileEntry.File>>?,
+    val results: UiState<List<FileEntry>>?,
     val filters: SearchFilters = SearchFilters(),
     val history: List<String> = emptyList(),
 )

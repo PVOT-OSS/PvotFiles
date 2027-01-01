@@ -72,7 +72,7 @@ constructor(
                 if (trimmed.isEmpty() && current.isDefault) {
                     flowOf(null)
                 } else {
-                    flow<UiState<List<FileEntry.File>>?> {
+                    flow<UiState<List<FileEntry>>?> {
                         emit(UiState.Loading)
                         emit(
                             repository.search(trimmed, current)?.let { UiState.Success(it) }

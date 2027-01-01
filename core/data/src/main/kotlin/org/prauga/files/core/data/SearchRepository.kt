@@ -10,5 +10,5 @@ interface SearchRepository {
     suspend fun search(
         query: String,
         filters: SearchFilters = SearchFilters(),
-    ): List<FileEntry.File>?
+    ): List<FileEntry>?
 }
