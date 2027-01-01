@@ -5,7 +5,9 @@ package org.prauga.files.transfer
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -75,11 +77,29 @@ class TransferWorker(context: Context, parameters: WorkerParameters) :
                     progress?.let { fraction(it) } ?: 0,
                     progress == null || progress.totalBytes == 0L,
                 )
+                .addAction(
+                    R.drawable.ic_clear,
+                    applicationContext.getString(R.string.cancel),
+                    cancelIntent(),
+                )
                 .build()
         return ForegroundInfo(
             NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+    }
+
+    private fun cancelIntent(): PendingIntent {
+        val cancel =
+            Intent(applicationContext, CancelTransferReceiver::class.java)
+                .setAction(CancelTransferReceiver.ACTION_CANCEL)
+                .putExtra(CancelTransferReceiver.EXTRA_WORK_ID, id.toString())
+        return PendingIntent.getBroadcast(
+            applicationContext,
+            id.hashCode(),
+            cancel,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
 
