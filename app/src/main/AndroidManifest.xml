@@ -96,6 +96,9 @@
         </activity>
 
         <receiver
+            android:name=".transfer.CancelTransferReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".storage.StorageEventsReceiver"
             android:exported="true">
             <intent-filter>
