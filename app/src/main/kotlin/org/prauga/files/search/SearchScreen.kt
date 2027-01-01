@@ -63,6 +63,7 @@ fun SearchScreen(
     bottomBar: @Composable () -> Unit,
     folder: String? = null,
     onConsumeFolder: () -> Unit = {},
+    onOpenFolder: (String) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,7 +73,7 @@ fun SearchScreen(
             onConsumeFolder()
         }
     }
-    SearchContent(state, viewModel::onEvent, bottomBar)
+    SearchContent(state, viewModel::onEvent, onOpenFolder, bottomBar)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,6 +81,7 @@ fun SearchScreen(
 private fun SearchContent(
     state: SearchUiState,
     onEvent: (SearchEvent) -> Unit,
+    onOpenFolder: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -123,6 +125,7 @@ private fun SearchContent(
             batch = batch,
             onEvent = onEvent,
             onOpen = launcher::open,
+            onOpenFolder = onOpenFolder,
             onMore = { actionsPath = it.path },
         )
     }
@@ -136,6 +139,7 @@ private fun SearchBody(
     batch: BatchSelection,
     onEvent: (SearchEvent) -> Unit,
     onOpen: (FileEntry.File) -> Unit,
+    onOpenFolder: (String) -> Unit,
     onMore: (FileEntry) -> Unit,
 ) {
     when (val found = state.results) {
@@ -169,20 +173,23 @@ private fun SearchBody(
                             bottom = LocalPvotNavBarSizes.current.barHeight + SearchFieldHeight,
                         ),
                 ) {
-                    items(found.data, key = FileEntry.File::path) { file ->
+                    items(found.data, key = { it.path }) { entry ->
                         FileEntryRow(
-                            file,
+                            entry,
                             onClick = {
                                 if (batch.active) {
-                                    batch.toggle(file.path)
+                                    batch.toggle(entry.path)
                                 } else {
                                     onEvent(SearchEvent.ResultOpened)
-                                    onOpen(file)
+                                    when (entry) {
+                                        is FileEntry.Directory -> onOpenFolder(entry.path)
+                                        is FileEntry.File -> onOpen(entry)
+                                    }
                                 }
                             },
                             onLongClick = { batch.toggle(it.path) },
                             modifier = Modifier.fillMaxWidth(),
-                            selected = file.path in batch.selected,
+                            selected = entry.path in batch.selected,
                             onMore = if (batch.active) null else onMore,
                         )
                     }

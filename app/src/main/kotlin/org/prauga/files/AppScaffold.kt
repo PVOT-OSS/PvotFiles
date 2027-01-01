@@ -97,6 +97,10 @@ private fun AppTabs(launch: LaunchTarget?, launchFolder: String?, onConsumeLaunc
                     bottomBar = navBar,
                     folder = searchFolder,
                     onConsumeFolder = { searchFolder = null },
+                    onOpenFolder = {
+                        browseTarget = it
+                        tab = AppTab.Browse
+                    },
                 )
             AppTab.Browse ->
                 BrowseScreen(
